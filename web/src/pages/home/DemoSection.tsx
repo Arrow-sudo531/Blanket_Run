@@ -77,8 +77,7 @@ export function DemoSection({ settings, page }: { settings: DemoSettings; page: 
           ))}
         </ul>
         <p className="mt-10 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-          Everyone who tries the demo shares these accounts, so you may see changes made by others. To switch to another role, log out first. Shelters
-          that sign up now join the demonstration too.
+          Everyone who tries the demo shares these accounts, so you may see changes made by others. To switch to another role, log out first.
         </p>
       </div>
     </section>

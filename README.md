@@ -221,5 +221,5 @@ and replaces the demonstration's sign-in accounts. Run it again to reset the dem
 passwords are kept in `demo-accounts.local.json`, which git ignores; the homepage shows them once the `VITE_DEMO_`
 variables in [`web/.env.example`](web/.env.example) are set in Amplify. Without those variables there is no demo section.
 
-While the demonstration runs, the stack's `SignupOrganizationId` is `org-warmmesh-demo`, so shelters and volunteers who
-sign up join it. Set it back to your own organization afterwards.
+Sign-ups go to the stack's `SignupOrganizationId`, not to the demonstration, so real shelters that sign up are never
+deleted by a reset.
