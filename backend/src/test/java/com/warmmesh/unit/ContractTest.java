@@ -31,12 +31,10 @@ class ContractTest {
 
     @Test
     void templateDeploysExactlyTheImplementedRoutes() {
-        Map<String, Object> properties = map(TemplateTables.resources().get("ApiFunction").get("Properties"));
+        Map<String, Object> body = map(map(TemplateTables.resources().get("Api").get("Properties")).get("DefinitionBody"));
         Set<String> deployed = new TreeSet<>();
-        for (Object event : map(properties.get("Events")).values()) {
-            Map<String, Object> e = map(map(event).get("Properties"));
-            deployed.add(e.get("Method") + " " + e.get("Path") + (e.containsKey("Auth") ? " public" : ""));
-        }
+        map(body.get("paths")).forEach((path, operations) -> map(operations).forEach((method, operation) ->
+                deployed.add(method.toUpperCase() + " " + path + (map(operation).containsKey("security") ? " public" : ""))));
         assertEquals(routes, deployed);
     }
 

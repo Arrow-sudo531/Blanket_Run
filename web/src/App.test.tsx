@@ -62,10 +62,16 @@ describe('Portals', () => {
     expect(await screen.findByText('No shelter is linked to your account')).toBeInTheDocument()
   })
 
+  it.each(['/admin/weather', '/admin/allocation'])('has no page at %s', async (path) => {
+    signedInAs('ADMIN')
+    open(path)
+    expect(await screen.findByText('Page not found')).toBeInTheDocument()
+  })
+
   it('marks later features as planned and logs out', async () => {
     signedInAs('SHELTER', 'SHL-1')
-    open('/shelter/weather')
-    expect(await screen.findByText('Weather Alerts is planned for phase 6')).toBeInTheDocument()
+    open('/shelter/incoming-deliveries')
+    expect(await screen.findByText('Incoming Deliveries is planned for phase 6')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Log out' }))
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
   })

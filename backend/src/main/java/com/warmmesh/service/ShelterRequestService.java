@@ -43,7 +43,7 @@ import static com.warmmesh.service.Changes.or;
 
 /**
  * Records what shelters need. It never reads or writes collection centre inventory: matching demand
- * to stock belongs to allocation and dispatch.
+ * to stock belongs to dispatch.
  */
 public final class ShelterRequestService {
 

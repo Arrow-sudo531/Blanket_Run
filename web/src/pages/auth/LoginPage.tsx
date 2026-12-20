@@ -8,6 +8,7 @@ import { Field, FormError } from '@/components/common/Field'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { env } from '@/config/env'
+import type { DemoSignIn } from '@/features/demo/demo'
 import { useAuth } from '@/hooks/useAuth'
 import { AuthLayout } from '@/layouts/AuthLayout'
 import { newPasswordSchema, signInSchema } from '@/schemas/auth'
@@ -24,7 +25,7 @@ export default function LoginPage() {
   if (state.status === 'applicant') return <Navigate to="/apply" replace />
   // Accounts without access go on to the role guard, which explains why they cannot come in.
   if (state.status === 'signedIn' || state.status === 'denied') {
-    return <Navigate to={(location.state as { from?: string } | null)?.from ?? '/'} replace />
+    return <Navigate to={(location.state as { from?: string } | null)?.from ?? '/portal'} replace />
   }
   return (
     <AuthLayout>
@@ -46,10 +47,11 @@ interface SignInFormProps {
 
 function SignInForm({ onNewPassword, onUnconfirmed }: SignInFormProps) {
   const { signIn } = useAuth()
+  const demo = (useLocation().state as DemoSignIn | null)?.demo
   const [error, setError] = useState<string | null>(null)
   const form = useForm<z.infer<typeof signInSchema>>({
     resolver: zodResolver(signInSchema),
-    defaultValues: { email: '', password: '' },
+    defaultValues: { email: demo?.email ?? '', password: demo?.password ?? '' },
   })
   const { errors, isSubmitting } = form.formState
   const submit = form.handleSubmit(async ({ email, password }) => {
@@ -64,12 +66,13 @@ function SignInForm({ onNewPassword, onUnconfirmed }: SignInFormProps) {
   })
   return (
     <>
-      <h1 className="text-xl font-semibold">Sign in</h1>
+      <h1 className="text-2xl font-bold tracking-tight">Sign in</h1>
       {import.meta.env.DEV && env.authMode === 'local' && (
         <p className="mt-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-amber-950">
           Local development sign-in. The test accounts are in <code className="text-xs break-all">backend/src/test/resources/local</code>.
         </p>
       )}
+      {demo && <p className="mt-3 text-muted-foreground">The demo account is filled in. Choose Sign in to continue.</p>}
       <form onSubmit={(event) => void submit(event)} noValidate className="mt-6 grid gap-4">
         <Field label="Email" error={errors.email?.message}>
           {(control) => <Input {...control} {...form.register('email')} type="email" autoComplete="username" />}
@@ -111,7 +114,7 @@ function NewPasswordForm() {
   })
   return (
     <>
-      <h1 className="text-xl font-semibold">Choose a new password</h1>
+      <h1 className="text-2xl font-bold tracking-tight">Choose a new password</h1>
       <p className="mt-2 text-muted-foreground">Your temporary password works only once.</p>
       <form onSubmit={(event) => void submit(event)} noValidate className="mt-6 grid gap-4">
         <Field label="New password" error={errors.password?.message} hint="At least 12 characters, with upper and lower case letters and a number.">

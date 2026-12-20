@@ -20,7 +20,7 @@ export default function ApplicationPage() {
   useEffect(() => {
     document.title = 'Shelter application | WarmMesh'
   }, [])
-  if (state.status === 'signedIn') return <Navigate to="/" replace />
+  if (state.status === 'signedIn') return <Navigate to="/portal" replace />
   // Shows the loading and error states, and sends signed-out visitors to the sign-in page.
   return state.status === 'applicant' ? <OwnApplication /> : <RequireRole />
 }

@@ -17,3 +17,6 @@ dynamodb-local-metadata.json
 .vscode/
 *.log
 .DS_Store
+
+# Passwords of the public demonstration accounts (scripts/demo-data.ps1)
+demo-accounts.local.json

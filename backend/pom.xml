@@ -11,6 +11,8 @@
   <name>WarmMesh API</name>
 
   <properties>
+    <!-- What exec:java runs: the local API, or com.warmmesh.local.DemoData from scripts/demo-data.ps1. -->
+    <warmmesh.main>com.warmmesh.local.LocalServer</warmmesh.main>
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <aws.sdk.version>2.61.2</aws.sdk.version>
@@ -184,7 +186,7 @@
         <artifactId>exec-maven-plugin</artifactId>
         <version>3.7.0</version>
         <configuration>
-          <mainClass>com.warmmesh.local.LocalServer</mainClass>
+          <mainClass>${warmmesh.main}</mainClass>
           <classpathScope>test</classpathScope>
           <systemProperties>
             <systemProperty>

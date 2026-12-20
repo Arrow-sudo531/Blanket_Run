@@ -1,14 +1,12 @@
 import {
   BarChart3,
   Building2,
-  CloudSnow,
   HandHeart,
   History,
   LayoutDashboard,
   Package,
   QrCode,
   ReceiptText,
-  Scale,
   Settings,
   Truck,
   UserRound,
@@ -36,8 +34,6 @@ export const ADMIN_NAVIGATION: NavSection[] = [
     items: [
       { label: 'Donation Inventory', path: '/admin/inventory', icon: Package },
       { label: 'Shelter Requests', path: '/admin/shelters', icon: HandHeart },
-      { label: 'Weather Monitoring', path: '/admin/weather', icon: CloudSnow },
-      { label: 'Intelligent Allocation', path: '/admin/allocation', icon: Scale },
       { label: 'Dispatch Management', path: '/admin/dispatch', icon: Truck },
       { label: 'QR Verification', path: '/admin/verification', icon: QrCode },
     ],
@@ -61,10 +57,7 @@ export const SHELTER_NAVIGATION: NavSection[] = [
   },
   {
     heading: 'Future features',
-    items: [
-      { label: 'Weather Alerts', path: '/shelter/weather', icon: CloudSnow },
-      { label: 'Incoming Deliveries', path: '/shelter/incoming-deliveries', icon: Truck },
-    ],
+    items: [{ label: 'Incoming Deliveries', path: '/shelter/incoming-deliveries', icon: Truck }],
   },
   { heading: 'System', items: [{ label: 'Profile', path: '/shelter/account', icon: UserRound }], signOut: true },
 ]

@@ -37,7 +37,8 @@ import java.util.stream.Stream;
  * DEVELOPMENT ONLY. Puts the real Lambda handler behind a loopback HTTP server, with DynamoDB Local
  * for storage and {@link LocalAuth} in place of the API Gateway authorizer.
  *
- * <p>Pass {@code --seed} to add demonstration records, and {@code --data=<folder>} to keep records
+ * <p>Pass {@code --seed} to add demonstration records, {@code --demo} to fill the public demonstration as
+ * scripts/demo-data.ps1 does on AWS (its accounts use the password {@code Demo-Local-2026}), and {@code --data=<folder>} to keep records
  * somewhere else than in .local-db, for example to try something without touching them. Settings: PORT (3001), WEB_ORIGIN, and
  * DYNAMODB_ENDPOINT to use a DynamoDB Local that is already running, such as the Docker one.
  */
@@ -85,6 +86,26 @@ public final class LocalServer {
         int port = Integer.parseInt(env("PORT", "3001"));
         LocalDocuments documents =
                 new LocalDocuments(data.resolve("documents"), "http://localhost:" + port + DOCUMENTS_PATH);
+        if (List.of(args).contains("--demo")) {
+            AppConfig demoConfig = DemoData.withSignUp(config);
+            DemoData demo = new DemoData(client, demoConfig, new ApiHandler(AppContext.create(client, documents, auth,
+                    demoConfig, Clock.systemUTC())), auth, new DemoData.People() {
+                @Override
+                public String create(String email, String name, String password) {
+                    String existing = auth.findByEmail(email) == null ? null : auth.findByEmail(email).userId();
+                    return existing != null ? existing : auth.signUp(name, email, password);
+                }
+
+                @Override
+                public void upload(String url, String contentType, byte[] content) {
+                    if (!documents.receive(url, contentType, content)) {
+                        throw new IllegalStateException("Upload refused");
+                    }
+                }
+            }, Clock.systemUTC());
+            demo.reset();
+            demo.fill("Demo-Local-2026", "Demo-Local-2026", "Demo-Local-2026");
+        }
         LocalServer server = new LocalServer(
                 new ApiHandler(AppContext.create(client, documents, auth, config, Clock.systemUTC())),
                 auth, documents, env("WEB_ORIGIN", "http://localhost:5173"));

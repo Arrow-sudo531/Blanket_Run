@@ -32,7 +32,6 @@ authorization. A second Lambda only sends notifications.
 | `service` | Validation, business rules, transactions |
 | `repository` | DynamoDB expressions; the only code that knows attribute names |
 | `model`, `dto` | Stored records, and request and response bodies |
-| `algorithm` | Empty; reserved for allocation |
 
 Dependencies are wired by hand in `AppContext`. A dependency injection framework would slow down cold starts and
 save little here.
@@ -241,6 +240,9 @@ when the page is left. Without a camera, the manager can type the complete code,
 | `schemas` | Zod schemas that mirror the contract's limits |
 | `types` | Generated from the OpenAPI contract |
 
+The homepage at `/` is public and asks the API for nothing. `/portal` sends whoever is signed in to the portal of their role, and everybody else to
+`/login`. The homepage has its own colours, set by `.quiet-utility` in `index.css`. Its photo is licensed; `pages/home/heroPhoto.ts` holds the credit.
+
 Maps use React Leaflet with OpenStreetMap images. The browser asks the tile server for the area it shows, so that
 server learns roughly where a user is looking; `VITE_MAP_TILE_URL` changes the provider. Coordinates can always be
 typed instead.
@@ -257,7 +259,6 @@ None of this is provisioned yet.
 | Service | Purpose |
 | --- | --- |
 | S3 | Donation photographs, uploaded with presigned URLs; `Donations.photoKeys` is reserved for the keys |
-| EventBridge | Scheduled weather ingestion and operational events |
 | DynamoDB Streams | Start reallocation when stock or deliveries change |
 | SNS | Notifications by email or text message |
 

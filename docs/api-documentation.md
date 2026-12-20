@@ -154,6 +154,4 @@ None of these exist. Names may change when each phase is designed.
 
 | Phase | Endpoints |
 | --- | --- |
-| 6 Weather | `GET /weather/forecasts`, `GET /weather/alerts` |
-| 7 Allocation | `POST /allocations/proposals`, `POST /allocations/{id}/approve` |
-| 8 Analytics | `GET /analytics/impact` |
+| 6 Analytics | `GET /analytics/impact` |

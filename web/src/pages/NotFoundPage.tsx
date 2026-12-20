@@ -8,7 +8,7 @@ export function NotFoundPage() {
         <h1 className="text-lg font-semibold">Page not found</h1>
         <p className="mt-2 text-muted-foreground">The address may be mistyped, or the page may have moved.</p>
         <Button asChild className="mt-5">
-          <Link to="/">Go to the dashboard</Link>
+          <Link to="/portal">Go to the dashboard</Link>
         </Button>
       </div>
     </main>

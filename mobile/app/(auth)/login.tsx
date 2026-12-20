@@ -10,9 +10,11 @@ import { Button } from '@/components/common/Button'
 import { Logo } from '@/components/common/Logo'
 import { Screen } from '@/components/common/Screen'
 import { TextField } from '@/components/forms/TextField'
+import { KnitBand } from '@/components/knit/KnitBand'
 import { env } from '@/config/env'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { useAuthStep } from '@/features/auth/useAuthStep'
+import { useKeyboardOpen } from '@/hooks/useKeyboardOpen'
 import { useZodForm } from '@/hooks/useZodForm'
 import { newPasswordSchema, signInSchema } from '@/schemas'
 import { colors, space } from '@/theme'
@@ -20,16 +22,21 @@ import { colors, space } from '@/theme'
 export default function LoginScreen() {
   const insets = useSafeAreaInsets()
   const focused = useIsFocused()
+  const typing = useKeyboardOpen()
   const [firstSignIn, setFirstSignIn] = useState(false)
   return (
     <Screen
       top={
-        <View style={[styles.top, { paddingTop: insets.top + space.xl }]}>
+        <View style={styles.top}>
           {focused && <StatusBar style="light" />}
-          <Logo size={32} />
-          <AppText variant="display" color={colors.onSlate}>
-            Volunteer sign in
-          </AppText>
+          <View style={[styles.title, { paddingTop: insets.top + space.lg }]}>
+            <Logo size={32} />
+            <AppText variant="display" color={colors.onSlate}>
+              Volunteer sign in
+            </AppText>
+          </View>
+          {/* The form needs the room while the keyboard is open. */}
+          {!typing && <KnitBand />}
         </View>
       }
     >
@@ -100,6 +107,7 @@ function NewPassword() {
 }
 
 const styles = StyleSheet.create({
-  top: { backgroundColor: colors.slate, paddingHorizontal: space.lg, paddingBottom: space.xl, gap: space.xl },
+  top: { backgroundColor: colors.slate },
+  title: { paddingHorizontal: space.lg, paddingBottom: space.lg, gap: space.lg },
   new: { marginTop: space.lg, gap: space.sm },
 })

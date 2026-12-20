@@ -177,11 +177,3 @@ and releases them from the request.
 
 When two transactions touch the same record at once, DynamoDB cancels one. The backend retries it with backoff,
 and returns `CONCURRENT_UPDATE` only if that keeps failing.
-
-## Planned tables
-
-These are outlines for later phases. They do not exist yet.
-
-| Table | Key | Purpose |
-| --- | --- | --- |
-| WeatherForecasts | `areaId` + `forecastTime`, with a TTL | Forecasts and the derived cold risk |

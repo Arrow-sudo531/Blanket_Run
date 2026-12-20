@@ -47,6 +47,19 @@
   --chart-demand: #2563eb;
 }
 
+/* Quiet Utility: the public homepage. It changes the values behind the shared components, for that page only. */
+.quiet-utility {
+  --background: #f8f7f4;
+  --foreground: #252b29;
+  --card: #ffffff;
+  --primary: #a34d35;
+  --primary-foreground: #ffffff;
+  --secondary: #efede7;
+  --muted-foreground: #5c6461;
+  --border: #dedcd6;
+  --ring: #a34d35;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -57,6 +70,47 @@
   button:not(:disabled),
   select:not(:disabled) {
     cursor: pointer;
+  }
+}
+
+/* The front page's blanket: knitted row by row when it appears, then its trucks drive one repeat (24 stitches of 12px). */
+@media (prefers-reduced-motion: no-preference) {
+  .knit-in {
+    animation: knit-in 1.8s steps(36) both;
+  }
+  .knit-quote {
+    animation: knit-quote 8s 0.4s both;
+  }
+  .knit-drive {
+    animation: knit-drive 19.2s steps(24) 1.8s infinite;
+  }
+}
+@keyframes knit-in {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+/* Knits a quote, leaves it to be read, and unravels it from the last row. */
+@keyframes knit-quote {
+  from {
+    clip-path: inset(0 0 100% 0);
+    animation-timing-function: steps(17);
+  }
+  16%,
+  88% {
+    clip-path: inset(0);
+    animation-timing-function: steps(17);
+  }
+  to {
+    clip-path: inset(0 0 100% 0);
+  }
+}
+@keyframes knit-drive {
+  to {
+    transform: translateX(288px);
   }
 }
 

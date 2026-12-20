@@ -4,10 +4,8 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { Toaster } from 'sonner'
 import { ADMIN_NAVIGATION, SHELTER_NAVIGATION } from '@/components/layout/navigation'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { allocationModule } from '@/features/allocation/module'
 import { analyticsModule } from '@/features/analytics/module'
-import { incomingDeliveries, weatherAlerts } from '@/features/shelters/plannedModules'
-import { weatherModule } from '@/features/weather/module'
+import { incomingDeliveries } from '@/features/shelters/plannedModules'
 import { AuthProvider } from '@/hooks/useAuth'
 import { PortalLayout } from '@/layouts/PortalLayout'
 import { RequireRole } from '@/layouts/RequireRole'
@@ -16,6 +14,7 @@ import { ModulePlaceholderPage } from '@/pages/admin/ModulePlaceholderPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { ApiError } from '@/services/apiClient'
 
+const HomePage = lazy(() => import('@/pages/home/HomePage'))
 const LoginPage = lazy(() => import('@/pages/auth/LoginPage'))
 const SignUpPage = lazy(() => import('@/pages/auth/SignUpPage'))
 const ApplicationPage = lazy(() => import('@/pages/auth/ApplicationPage'))
@@ -94,6 +93,7 @@ export function App() {
           <AuthProvider>
             <Suspense fallback={null}>
               <Routes>
+                <Route path="/" element={<HomePage />} />
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/signup" element={<SignUpPage />} />
                 <Route path="/apply" element={<ApplicationPage />} />
@@ -116,8 +116,6 @@ export function App() {
                     <Route path="shelters/history" element={<AdminHistoryPage />} />
                     <Route path="shelters/:shelterId" element={<ShelterDetailsPage />} />
                     <Route path="shelters/:shelterId/edit" element={<EditShelterPage />} />
-                    <Route path="weather" element={<ModulePlaceholderPage module={weatherModule} />} />
-                    <Route path="allocation" element={<ModulePlaceholderPage module={allocationModule} />} />
                     <Route path="dispatch" element={<DispatchOverviewPage />} />
                     <Route path="dispatch/create" element={<NewOrderPage />} />
                     <Route path="dispatch/orders" element={<OrdersPage />} />
@@ -151,12 +149,12 @@ export function App() {
                       <Route path="delivery-receipts" element={<OwnReceiptsPage />} />
                       <Route path="delivery-receipts/:deliveryId" element={<OwnReceiptPage />} />
                     </Route>
-                    <Route path="weather" element={<ModulePlaceholderPage module={weatherAlerts} available={OWN_REQUESTS} />} />
                     <Route path="incoming-deliveries" element={<ModulePlaceholderPage module={incomingDeliveries} available={OWN_REQUESTS} />} />
                     <Route path="account" element={<AccountPage />} />
                   </Route>
                 </Route>
-                <Route path="/" element={<RequireRole />} />
+                {/* Sends everybody who is signed in to the portal of their role. */}
+                <Route path="/portal" element={<RequireRole />} />
                 <Route path="*" element={<NotFoundPage />} />
               </Routes>
             </Suspense>

@@ -24,7 +24,7 @@ export default function SignUpPage() {
   const { errors, isSubmitting } = form.formState
 
   if (state.status === 'applicant') return <Navigate to="/apply" replace />
-  if (state.status === 'signedIn' || state.status === 'denied') return <Navigate to="/" replace />
+  if (state.status === 'signedIn' || state.status === 'denied') return <Navigate to="/portal" replace />
 
   const submit = form.handleSubmit(async ({ name, email, password }) => {
     setError(null)
@@ -44,7 +44,7 @@ export default function SignUpPage() {
   }
   return (
     <AuthLayout>
-      <h1 className="text-xl font-semibold">Create a shelter account</h1>
+      <h1 className="text-2xl font-bold tracking-tight">Create a shelter account</h1>
       <p className="mt-2 text-muted-foreground">
         Next, you will add your shelter&apos;s details, photos and an identity document. An administrator checks them before the account becomes active.
       </p>

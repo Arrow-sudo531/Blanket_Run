@@ -68,6 +68,165 @@ Resources:
             JwtConfiguration:
               issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}
               audience: [!Ref UserPoolClient, !Ref MobileUserPoolClient]
+      # Every endpoint, here rather than as events of the function: an event adds a permission of its own, and
+      # this many do not fit in the 20 KB that Lambda allows. ApiPermission covers them all.
+      # DefaultAuthorizer applies to each, except where security says NONE.
+      DefinitionBody:
+        openapi: 3.0.1
+        info: { title: !Sub "warmmesh-${Stage}", version: "1.0" }
+        components:
+          x-amazon-apigateway-integrations:
+            backend:
+              type: aws_proxy
+              httpMethod: POST
+              payloadFormatVersion: "2.0"
+              uri: !Sub arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ApiFunction.Arn}/invocations
+        paths:
+          /health:
+            get: { security: [{ NONE: [] }], x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          /me:
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          /centres:
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+            post: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/centres/{id}":
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+            patch: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          /inventory:
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          /inventory/summary:
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          /inventory/adjustments:
+            post: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/inventory/{centreId}":
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          /donations:
+            post: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/donations/{id}":
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          /audit-events:
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          /shelters:
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          /shelters/summary:
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/shelters/{shelterId}":
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+            patch: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/shelters/{shelterId}/occupancy":
+            patch: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/shelters/{shelterId}/stock":
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+            patch: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/shelters/{shelterId}/history":
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          /application:
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+            post: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          /application/documents:
+            post: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          /shelter-applications:
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/shelter-applications/{applicantId}":
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/shelter-applications/{applicantId}/decision":
+            post: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          /shelter-managers:
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/shelter-managers/{userId}":
+            patch: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          /requests:
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+            post: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          /requests/summary:
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/requests/{requestId}":
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+            patch: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/requests/{requestId}/cancel":
+            post: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/requests/{requestId}/history":
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          /demand/overview:
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/requests/{requestId}/report-lower-need":
+            post: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          /dispatch/summary:
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          /deliveries:
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+            post: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          /deliveries/available:
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          /deliveries/mine:
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/deliveries/{deliveryId}":
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+            patch: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/deliveries/{deliveryId}/history":
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/deliveries/{deliveryId}/claim":
+            post: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/deliveries/{deliveryId}/confirm-pickup":
+            post: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/deliveries/{deliveryId}/arrived":
+            post: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/deliveries/{deliveryId}/report-disruption":
+            post: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/deliveries/{deliveryId}/cancel":
+            post: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/deliveries/{deliveryId}/resolve":
+            post: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/deliveries/{deliveryId}/confirm-return":
+            post: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          /volunteers:
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+            post: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          /volunteers/me:
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+            patch: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/volunteers/{volunteerId}":
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+            patch: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          /reallocation-plans:
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+            post: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/reallocation-plans/{planId}":
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/reallocation-plans/{planId}/accept":
+            post: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/reallocation-plans/{planId}/decline":
+            post: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/deliveries/{deliveryId}/qr-token":
+            post: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/deliveries/{deliveryId}/receipt":
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          /verification/validate:
+            post: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          /verification/confirm:
+            post: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          /verification/summary:
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          /verification/receipts:
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/verification/receipts/{deliveryId}":
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          /verification/discrepancies:
+            post: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/verification/discrepancies/{discrepancyId}":
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+            patch: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          /volunteer-application:
+            get: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+            post: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          /devices:
+            post: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          /devices/remove:
+            post: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
+          "/reallocation-plans/{planId}/withdraw":
+            post: { x-amazon-apigateway-integration: { $ref: "#/components/x-amazon-apigateway-integrations/backend" } }
 
   ApiFunction:
     Type: AWS::Serverless::Function
@@ -253,255 +412,14 @@ Resources:
                 - cognito-idp:AdminGetUser
                 - cognito-idp:AdminAddUserToGroup
               Resource: !GetAtt UserPool.Arn
-      Events:
-        Health:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref Api
-            Method: GET
-            Path: /health
-            Auth:
-              Authorizer: NONE
-        GetMe:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: /me }
-        ListCentres:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: /centres }
-        CreateCentre:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: POST, Path: /centres }
-        GetCentre:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/centres/{id}" }
-        UpdateCentre:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: PATCH, Path: "/centres/{id}" }
-        ListInventory:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: /inventory }
-        InventorySummary:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: /inventory/summary }
-        AdjustInventory:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: POST, Path: /inventory/adjustments }
-        CentreInventory:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/inventory/{centreId}" }
-        RegisterDonation:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: POST, Path: /donations }
-        ListDonations:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: /donations }
-        GetDonation:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/donations/{id}" }
-        ListAuditEvents:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: /audit-events }
-        ListShelters:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/shelters" }
-        SheltersSummary:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/shelters/summary" }
-        GetShelter:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/shelters/{shelterId}" }
-        UpdateShelter:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: PATCH, Path: "/shelters/{shelterId}" }
-        ReportOccupancy:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: PATCH, Path: "/shelters/{shelterId}/occupancy" }
-        GetShelterStock:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/shelters/{shelterId}/stock" }
-        ReportShelterStock:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: PATCH, Path: "/shelters/{shelterId}/stock" }
-        ShelterHistory:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/shelters/{shelterId}/history" }
-        GetOwnApplication:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/application" }
-        SubmitApplication:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: POST, Path: "/application" }
-        UploadDocument:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: POST, Path: "/application/documents" }
-        ListApplications:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/shelter-applications" }
-        GetApplication:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/shelter-applications/{applicantId}" }
-        DecideApplication:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: POST, Path: "/shelter-applications/{applicantId}/decision" }
-        ListShelterManagers:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/shelter-managers" }
-        LinkShelterManager:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: PATCH, Path: "/shelter-managers/{userId}" }
-        ListRequests:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/requests" }
-        CreateRequests:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: POST, Path: "/requests" }
-        RequestsSummary:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/requests/summary" }
-        GetRequest:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/requests/{requestId}" }
-        UpdateRequest:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: PATCH, Path: "/requests/{requestId}" }
-        CancelRequest:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: POST, Path: "/requests/{requestId}/cancel" }
-        RequestHistory:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/requests/{requestId}/history" }
-        DemandOverview:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/demand/overview" }
-        ReportLowerNeed:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: POST, Path: "/requests/{requestId}/report-lower-need" }
-        DispatchSummary:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/dispatch/summary" }
-        ListDeliveries:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/deliveries" }
-        CreateDelivery:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: POST, Path: "/deliveries" }
-        AvailableDeliveries:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/deliveries/available" }
-        OwnDeliveries:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/deliveries/mine" }
-        GetDelivery:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/deliveries/{deliveryId}" }
-        UpdateDelivery:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: PATCH, Path: "/deliveries/{deliveryId}" }
-        DeliveryHistory:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/deliveries/{deliveryId}/history" }
-        ClaimDelivery:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: POST, Path: "/deliveries/{deliveryId}/claim" }
-        ConfirmPickup:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: POST, Path: "/deliveries/{deliveryId}/confirm-pickup" }
-        ReportArrival:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: POST, Path: "/deliveries/{deliveryId}/arrived" }
-        ReportDisruption:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: POST, Path: "/deliveries/{deliveryId}/report-disruption" }
-        CancelDelivery:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: POST, Path: "/deliveries/{deliveryId}/cancel" }
-        ResolveDelivery:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: POST, Path: "/deliveries/{deliveryId}/resolve" }
-        ConfirmReturn:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: POST, Path: "/deliveries/{deliveryId}/confirm-return" }
-        ListVolunteers:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/volunteers" }
-        RegisterVolunteer:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: POST, Path: "/volunteers" }
-        GetOwnVolunteer:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/volunteers/me" }
-        UpdateOwnVolunteer:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: PATCH, Path: "/volunteers/me" }
-        GetVolunteer:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/volunteers/{volunteerId}" }
-        UpdateVolunteer:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: PATCH, Path: "/volunteers/{volunteerId}" }
-        ListReallocationPlans:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/reallocation-plans" }
-        ProposeReallocation:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: POST, Path: "/reallocation-plans" }
-        GetReallocationPlan:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/reallocation-plans/{planId}" }
-        AcceptReallocation:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: POST, Path: "/reallocation-plans/{planId}/accept" }
-        DeclineReallocation:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: POST, Path: "/reallocation-plans/{planId}/decline" }
-        IssueVerificationCode:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: POST, Path: "/deliveries/{deliveryId}/qr-token" }
-        GetOwnReceipt:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/deliveries/{deliveryId}/receipt" }
-        ValidateVerificationCode:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: POST, Path: "/verification/validate" }
-        ConfirmReceipt:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: POST, Path: "/verification/confirm" }
-        VerificationSummary:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/verification/summary" }
-        ListReceipts:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/verification/receipts" }
-        GetReceipt:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/verification/receipts/{deliveryId}" }
-        ReportDiscrepancy:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: POST, Path: "/verification/discrepancies" }
-        ListDiscrepancies:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/verification/discrepancies" }
-        GetDiscrepancy:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/verification/discrepancies/{discrepancyId}" }
-        ResolveDiscrepancy:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: PATCH, Path: "/verification/discrepancies/{discrepancyId}" }
-        GetVolunteerApplication:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: GET, Path: "/volunteer-application" }
-        ApplyAsVolunteer:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: POST, Path: "/volunteer-application" }
-        RegisterDevice:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: POST, Path: "/devices" }
-        RemoveDevice:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: POST, Path: "/devices/remove" }
-        WithdrawReallocation:
-          Type: HttpApi
-          Properties: { ApiId: !Ref Api, Method: POST, Path: "/reallocation-plans/{planId}/withdraw" }
+
+  ApiPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ApiFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*
 
   ApiLogGroup:
     Type: AWS::Logs::LogGroup

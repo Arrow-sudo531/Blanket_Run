@@ -7,9 +7,9 @@
 | 3 | Dispatch Management | Complete locally; not yet deployed |
 | 4 | Volunteer app for Android | Tested on one phone with the local API; not yet with Cognito or push notifications |
 | 5 | QR Verification | Complete locally with stored data; not yet deployed. Scanning with a real camera has not been tried |
-| 6 | Weather Monitoring | Planned |
-| 7 | Intelligent Allocation | Planned |
-| 8 | Impact Analytics | Planned |
+| 6 | Impact Analytics | Planned |
+
+Weather Monitoring and Intelligent Allocation were planned once and have been dropped. Administrators decide which centre supplies which shelter.
 
 ## Before relying on it
 
@@ -37,8 +37,6 @@ What it leaves ready for later phases:
 
 | For | Use |
 | --- | --- |
-| Weather | `Shelters` coordinates, `currentOccupancy`, `expectedOccupancy` and `capacity`; `ShelterStock` with the time of each report |
-| Allocation | Active `ShelterRequests` with `openQuantity`, `urgency` and `requiredBy`; `GET /demand/overview` for the totals |
 | Dispatch | `committedQuantity` and `fulfilledQuantity`. `RequestStatus.of` derives the status from them |
 
 Left out on purpose: a request has no confirmation step.
@@ -70,25 +68,7 @@ Still to do for this module:
 
 What it leaves ready: `DeliveryReceipts` is the record of what reached whom and when, for analytics; `GET /verification/summary` has the totals.
 
-## 6. Weather Monitoring
-
-A scheduled EventBridge rule starts a separate Lambda that stores forecasts and derives risk and shortage alerts.
-
-- Uses the coordinates of centres and shelters.
-- Compares expected demand with `available`, which `GET /inventory/summary` already provides.
-- The maps of the shelter module (`components/shelters/ShelterMap`) can show the results. Placeholder pages for both
-  portals exist at `/admin/weather` and `/shelter/weather`.
-
-## 7. Intelligent Allocation
-
-Proposes which centre supplies which shelter. An administrator approves before anything moves; an approved proposal becomes a delivery order.
-
-- The algorithm goes in `com.warmmesh.algorithm` as pure functions, so it can be tested without AWS.
-- Inputs: available stock, outstanding demand, weather risk and distance. Agree on the fairness measure first, and
-  show it with each proposal.
-
-
-## 8. Impact Analytics
+## 6. Impact Analytics
 
 Fulfilment, verified deliveries, stock consistency and distribution efficiency.
 

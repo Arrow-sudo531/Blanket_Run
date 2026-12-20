@@ -48,7 +48,7 @@ need Docker or an AWS account: the local API starts DynamoDB Local itself.
    npm run dev
    ```
 
-3. Open http://localhost:5173 and sign in with an account from one of the seed files. Each file is an
+3. Open http://localhost:5173, choose Sign in, and use an account from one of the seed files. Each file is an
    organization of its own, so one administrator never sees the other's shelters. Sign-in leads to the portal of the account's role.
 
    | File | What it shows |
@@ -206,3 +206,20 @@ needs a camera, and browsers offer one only to pages with an `https` address or 
 **Removing a deployment.** Tables, the documents bucket and the user pool are kept when the stack is deleted, so that records are not
 lost by accident. Delete them yourself if you really want them gone; the
 same stage cannot be deployed again while the old tables exist.
+
+## Public demonstration
+
+The homepage can offer judges and visitors ready-made accounts of a demonstration organization,
+`org-warmmesh-demo`, which holds fictional centres, shelters, volunteers and deliveries at every stage.
+
+```powershell
+./scripts/demo-data.ps1 -StackName warmmesh-dev -Region ap-south-1
+```
+
+The script deletes every record of `org-warmmesh-demo`, and nothing else, then fills it again through the API's own code
+and replaces the demonstration's sign-in accounts. Run it again to reset the demonstration. The three published
+passwords are kept in `demo-accounts.local.json`, which git ignores; the homepage shows them once the `VITE_DEMO_`
+variables in [`web/.env.example`](web/.env.example) are set in Amplify. Without those variables there is no demo section.
+
+While the demonstration runs, the stack's `SignupOrganizationId` is `org-warmmesh-demo`, so shelters and volunteers who
+sign up join it. Set it back to your own organization afterwards.
