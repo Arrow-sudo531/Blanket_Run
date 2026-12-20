@@ -1,0 +1,35 @@
+{
+  "organizationId": "org-demo-local",
+  "users": [
+    { "userId": "local-admin", "name": "Demo Administrator", "email": "admin@warmmesh.test", "password": "local-dev-only", "role": "ADMIN" },
+    { "userId": "local-volunteer", "name": "Demo Volunteer", "email": "volunteer@warmmesh.test", "password": "local-dev-only", "role": "VOLUNTEER" },
+    { "userId": "local-volunteer-2", "name": "Demo Volunteer Two", "email": "volunteer2@warmmesh.test", "password": "local-dev-only", "role": "VOLUNTEER" }
+  ],
+  "volunteers": [
+    { "email": "volunteer@warmmesh.test", "contactNumber": "+91 00000 00031", "vehicleType": "CAR", "carryingCapacity": 80, "serviceArea": "Demo City North" },
+    { "email": "volunteer2@warmmesh.test", "contactNumber": "+91 00000 00032", "vehicleType": "VAN", "carryingCapacity": 300, "serviceArea": "Demo City" }
+  ],
+  "centres": [
+    { "key": "north", "name": "Northgate Depot (Demo)", "address": "12 Example Road, Sector A, Demo City", "latitude": 28.7041, "longitude": 77.1025, "coordinatorName": "Demo Coordinator One", "contactNumber": "+91 00000 00001", "pickupHours": { "open": "09:00", "close": "18:00" }, "inactive": false },
+    { "key": "river", "name": "Riverside Hall (Demo)", "address": "48 Sample Street, Old Quarter, Demo City", "latitude": 28.6562, "longitude": 77.241, "coordinatorName": "Demo Coordinator Two", "contactNumber": "+91 00000 00002", "pickupHours": { "open": "10:00", "close": "17:00" }, "inactive": false },
+    { "key": "station", "name": "Station Road Centre (Demo)", "address": "5 Placeholder Lane, Station Road, Demo City", "latitude": 28.6139, "longitude": 77.209, "coordinatorName": "Demo Coordinator Three", "contactNumber": "+91 00000 00003", "pickupHours": { "open": "08:00", "close": "20:00" }, "inactive": false },
+    { "key": "hill", "name": "Hillview School (Demo)", "address": "77 Fictional Avenue, Hillview, Demo City", "latitude": 28.5355, "longitude": 77.391, "coordinatorName": "Demo Coordinator Four", "contactNumber": "+91 00000 00004", "pickupHours": { "open": "09:30", "close": "15:30" }, "inactive": true }
+  ],
+  "donations": [
+    { "centre": "north", "itemType": "BLANKETS", "quantity": 420, "condition": "NEW", "donorName": "Example Textiles", "daysAgo": 24, "notes": "Demo record" },
+    { "centre": "north", "itemType": "JACKETS", "quantity": 135, "condition": "GOOD", "donorName": null, "daysAgo": 22, "notes": null },
+    { "centre": "river", "itemType": "BLANKETS", "quantity": 260, "condition": "LIKE_NEW", "donorName": "Sample Residents Group", "daysAgo": 21, "notes": "Demo record" },
+    { "centre": "station", "itemType": "SWEATERS", "quantity": 310, "condition": "GOOD", "donorName": "Placeholder College", "daysAgo": 19, "notes": null },
+    { "centre": "hill", "itemType": "BLANKETS", "quantity": 90, "condition": "FAIR", "donorName": null, "daysAgo": 18, "notes": "Demo record" },
+    { "centre": "station", "itemType": "THERMAL_WEAR", "quantity": 180, "condition": "NEW", "donorName": "Example Outfitters", "daysAgo": 16, "notes": null },
+    { "centre": "river", "itemType": "JACKETS", "quantity": 75, "condition": "GOOD", "donorName": null, "daysAgo": 14, "notes": null },
+    { "centre": "north", "itemType": "SWEATERS", "quantity": 160, "condition": "LIKE_NEW", "donorName": "Sample Residents Group", "daysAgo": 12, "notes": null },
+    { "centre": "hill", "itemType": "JACKETS", "quantity": 44, "condition": "GOOD", "donorName": "Placeholder College", "daysAgo": 11, "notes": null },
+    { "centre": "station", "itemType": "BLANKETS", "quantity": 350, "condition": "NEW", "donorName": "Example Textiles", "daysAgo": 9, "notes": "Demo record" },
+    { "centre": "river", "itemType": "THERMAL_WEAR", "quantity": 18, "condition": "NEW", "donorName": null, "daysAgo": 7, "notes": null },
+    { "centre": "north", "itemType": "OTHER", "quantity": 220, "condition": "NEW", "donorName": "Example Outfitters", "daysAgo": 6, "notes": "Gloves and caps (demo record)" },
+    { "centre": "station", "itemType": "JACKETS", "quantity": 96, "condition": "FAIR", "donorName": null, "daysAgo": 4, "notes": null },
+    { "centre": "river", "itemType": "SWEATERS", "quantity": 82, "condition": "GOOD", "donorName": "Sample Residents Group", "daysAgo": 2, "notes": null },
+    { "centre": "north", "itemType": "BLANKETS", "quantity": 115, "condition": "LIKE_NEW", "donorName": null, "daysAgo": 1, "notes": null }
+  ]
+}

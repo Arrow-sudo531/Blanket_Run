@@ -1,0 +1,14 @@
+node_modules/
+.expo/
+dist/
+/android/
+/ios/
+.env
+.env.local
+.env.*.local
+google-services.json
+*.jks
+*.keystore
+*.apk
+*.aab
+expo-env.d.ts

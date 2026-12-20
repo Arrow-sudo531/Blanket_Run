@@ -1,0 +1,32 @@
+{
+  "organizationId": "org-demo-scenario",
+  "users": [
+    { "userId": "scenario-admin", "name": "Scenario Administrator", "email": "scenario.admin@warmmesh.test", "password": "local-dev-only", "role": "ADMIN" },
+    { "userId": "scenario-volunteer-a", "name": "Volunteer A (Demo)", "email": "volunteer.a@warmmesh.test", "password": "local-dev-only", "role": "VOLUNTEER" },
+    { "userId": "scenario-volunteer-b", "name": "Volunteer B (Demo)", "email": "volunteer.b@warmmesh.test", "password": "local-dev-only", "role": "VOLUNTEER" }
+  ],
+  "volunteers": [
+    { "email": "volunteer.a@warmmesh.test", "contactNumber": "+91 00000 00041", "vehicleType": "CAR", "carryingCapacity": 80, "serviceArea": "Demo City North" },
+    { "email": "volunteer.b@warmmesh.test", "contactNumber": "+91 00000 00042", "vehicleType": "VAN", "carryingCapacity": 200, "serviceArea": "Demo City" }
+  ],
+  "centres": [
+    { "key": "a", "name": "Collection Centre A (Demo)", "address": "10 Example Road, Demo City", "latitude": 28.7041, "longitude": 77.1025, "coordinatorName": "Demo Coordinator A", "contactNumber": "+91 00000 00011", "pickupHours": { "open": "09:00", "close": "18:00" }, "inactive": false },
+    { "key": "b", "name": "Collection Centre B (Demo)", "address": "20 Example Road, Demo City", "latitude": 28.5355, "longitude": 77.391, "coordinatorName": "Demo Coordinator B", "contactNumber": "+91 00000 00012", "pickupHours": { "open": "09:00", "close": "18:00" }, "inactive": false }
+  ],
+  "donations": [
+    { "centre": "a", "itemType": "BLANKETS", "quantity": 100, "condition": "NEW", "donorName": "Example Textiles", "daysAgo": 3, "notes": "Demo record" },
+    { "centre": "a", "itemType": "JACKETS", "quantity": 50, "condition": "GOOD", "donorName": null, "daysAgo": 3, "notes": "Demo record" },
+    { "centre": "b", "itemType": "BLANKETS", "quantity": 60, "condition": "LIKE_NEW", "donorName": null, "daysAgo": 2, "notes": "Demo record" },
+    { "centre": "b", "itemType": "JACKETS", "quantity": 40, "condition": "GOOD", "donorName": "Sample Residents Group", "daysAgo": 2, "notes": "Demo record" }
+  ],
+  "shelters": [
+    { "key": "a", "name": "Shelter A (Demo)", "shelterType": "GOVERNMENT", "address": "1 Placeholder Lane, North Ward", "city": "Demo City", "state": "Demo State", "postalCode": "110001", "latitude": 28.6448, "longitude": 77.2167, "managerName": "Demo Manager A", "managerEmail": "shelter.a@warmmesh.test", "contactNumber": "+91 00000 00021", "deliveryHours": { "open": "08:00", "close": "20:00" }, "capacity": 100, "currentOccupancy": 85, "expectedOccupancy": 95, "stock": { "BLANKETS": 15 } },
+    { "key": "b", "name": "Shelter B (Demo)", "shelterType": "NGO", "address": "2 Placeholder Lane, East Ward", "city": "Demo City", "state": "Demo State", "postalCode": "110002", "latitude": 28.6139, "longitude": 77.309, "managerName": "Demo Manager B", "managerEmail": "shelter.b@warmmesh.test", "contactNumber": "+91 00000 00022", "deliveryHours": { "open": "09:00", "close": "18:00" }, "capacity": 120, "currentOccupancy": 90, "expectedOccupancy": null, "stock": { "BLANKETS": 30 } },
+    { "key": "c", "name": "Shelter C (Demo)", "shelterType": "COMMUNITY", "address": "3 Placeholder Lane, South Ward", "city": "Demo City", "state": "Demo State", "postalCode": "110003", "latitude": 28.5672, "longitude": 77.21, "managerName": "Demo Manager C", "managerEmail": "shelter.c@warmmesh.test", "contactNumber": "+91 00000 00023", "deliveryHours": { "open": "09:00", "close": "18:00" }, "capacity": 100, "currentOccupancy": 90, "expectedOccupancy": null, "stock": { "BLANKETS": 40 } }
+  ],
+  "requests": [
+    { "shelter": "a", "itemType": "BLANKETS", "quantity": 70, "urgency": "CRITICAL", "reason": "Demo record: more people than blankets", "requiredInDays": 2 },
+    { "shelter": "b", "itemType": "BLANKETS", "quantity": 60, "urgency": "HIGH", "reason": "Demo record: nights are getting colder", "requiredInDays": 5 },
+    { "shelter": "c", "itemType": "BLANKETS", "quantity": 50, "urgency": "NORMAL", "reason": "Demo record: replacing worn blankets", "requiredInDays": null }
+  ]
+}

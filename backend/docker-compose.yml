@@ -1,0 +1,14 @@
+# Optional. The local API starts its own DynamoDB Local; use this one instead by setting
+# DYNAMODB_ENDPOINT=http://localhost:8000 before starting the API.
+services:
+  dynamodb-local:
+    image: amazon/dynamodb-local:2.6.1
+    command: -jar DynamoDBLocal.jar -sharedDb -dbPath /data
+    user: root
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - dynamodb-data:/data
+
+volumes:
+  dynamodb-data:

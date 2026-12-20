@@ -1,0 +1,75 @@
+import { ITEM_TYPES } from '@/features/inventory/labels'
+import type { AuditEvent, Shelter, SupplyRequest } from '@/types/api'
+
+export const shelter = (over: Partial<Shelter> = {}): Shelter => ({
+  shelterId: 'SHL-1',
+  name: 'River Hall',
+  shelterType: 'NGO',
+  organizationName: null,
+  description: null,
+  address: '1 Test Street',
+  city: 'Test City',
+  state: 'Test State',
+  postalCode: '110001',
+  latitude: 28.6,
+  longitude: 77.2,
+  managerName: 'Test Manager',
+  managerEmail: 'manager@warmmesh.test',
+  contactNumber: '+00 0000000',
+  deliveryHours: { open: '09:00', close: '17:00' },
+  capacity: 100,
+  currentOccupancy: 50,
+  expectedOccupancy: null,
+  occupancyUpdatedAt: '2026-01-01T00:00:00.000Z',
+  status: 'ACTIVE',
+  version: 3,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+  stock: ITEM_TYPES.map((itemType) =>
+    itemType === 'BLANKETS'
+      ? { itemType, usableQuantity: 15, reportedByName: 'Test Admin', reportedAt: '2026-01-01T00:00:00.000Z', version: 1 }
+      : { itemType, usableQuantity: 0, reportedByName: null, reportedAt: null, version: 0 },
+  ),
+  demand: { activeRequests: 1, outstandingQuantity: 70 },
+  ...over,
+})
+
+export const supplyRequest = (over: Partial<SupplyRequest> = {}): SupplyRequest => ({
+  requestId: 'REQ-1',
+  requestBatchId: 'BAT-1',
+  shelterId: 'SHL-1',
+  shelterName: 'River Hall',
+  shelterStatus: 'ACTIVE',
+  itemType: 'BLANKETS',
+  requestedQuantity: 70,
+  openQuantity: 70,
+  committedQuantity: 0,
+  fulfilledQuantity: 0,
+  urgency: 'CRITICAL',
+  requiredBy: null,
+  reason: 'Nights are getting colder',
+  notes: null,
+  status: 'OPEN',
+  createdBy: 'u',
+  createdByName: 'Test Manager',
+  updatedBy: 'u',
+  updatedByName: 'Test Manager',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+  version: 1,
+  ...over,
+})
+
+export const requestChanged = (over: Partial<AuditEvent> = {}): AuditEvent => ({
+  eventId: 'EVT-1',
+  entityType: 'SHELTER_REQUEST',
+  entityId: 'REQ-1',
+  action: 'REQUEST_UPDATED',
+  performedBy: 'u',
+  performedByName: 'Test Manager',
+  details: { shelterName: 'River Hall', itemType: 'BLANKETS', changes: { requestedQuantity: { from: 70, to: 40 } } },
+  timestamp: '2026-01-02T00:00:00.000Z',
+  shelterId: 'SHL-1',
+  correlationId: 'c',
+  ...over,
+})

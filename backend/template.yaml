@@ -1,0 +1,1169 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: WarmMesh - donation inventory, shelter requests and dispatch API
+
+Parameters:
+  Stage:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, staging, prod]
+    Description: Deployment environment. Used as a prefix for every named resource.
+  WebOrigin:
+    Type: String
+    Default: http://localhost:5173
+    Description: The single browser origin allowed to call the API, such as the Amplify app URL.
+  SignupOrganizationId:
+    Type: String
+    Default: ""
+    AllowedPattern: ^([A-Za-z0-9_-]{3,64})?$
+    Description: >-
+      The organization whose administrators review shelters and volunteers that sign up. Empty closes sign-up.
+  VerificationTokenMinutes:
+    Type: Number
+    Default: 10
+    MinValue: 1
+    MaxValue: 60
+    Description: How long a volunteer's delivery QR code works.
+  LogRetentionDays:
+    Type: Number
+    Default: 30
+    AllowedValues: [7, 14, 30, 60, 90]
+
+Conditions:
+  IsProd: !Equals [!Ref Stage, prod]
+  SignupClosed: !Equals [!Ref SignupOrganizationId, ""]
+
+Globals:
+  Function:
+    Runtime: java21
+    Architectures: [arm64]
+    MemorySize: 1024
+    Timeout: 20
+
+Resources:
+  # ---------------------------------------------------------------- API
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: $default
+      CorsConfiguration:
+        AllowOrigins: [!Ref WebOrigin]
+        AllowMethods: [GET, POST, PATCH, OPTIONS]
+        AllowHeaders: [authorization, content-type, idempotency-key]
+        ExposeHeaders: [idempotency-replayed]
+        MaxAge: 3600
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 100
+        ThrottlingRateLimit: 50
+      # For everyone together. Codes hold 256 random bits, so these limit load rather than guessing.
+      RouteSettings:
+        "POST /deliveries/{deliveryId}/qr-token": { ThrottlingBurstLimit: 20, ThrottlingRateLimit: 10 }
+        "POST /verification/validate": { ThrottlingBurstLimit: 20, ThrottlingRateLimit: 10 }
+        "POST /verification/confirm": { ThrottlingBurstLimit: 20, ThrottlingRateLimit: 10 }
+      Auth:
+        DefaultAuthorizer: CognitoJwt
+        Authorizers:
+          CognitoJwt:
+            IdentitySource: $request.header.Authorization
+            JwtConfiguration:
+              issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}
+              audience: [!Ref UserPoolClient, !Ref MobileUserPoolClient]
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub warmmesh-${Stage}-api
+      CodeUri: .
+      Handler: com.warmmesh.handler.ApiHandler::handleRequest
+      LoggingConfig:
+        LogGroup: !Ref ApiLogGroup
+      Environment:
+        Variables:
+          STAGE: !Ref Stage
+          USERS_TABLE: !Ref UsersTable
+          CENTRES_TABLE: !Ref CentresTable
+          DONATIONS_TABLE: !Ref DonationsTable
+          INVENTORY_TABLE: !Ref InventoryTable
+          AUDIT_EVENTS_TABLE: !Ref AuditEventsTable
+          SHELTERS_TABLE: !Ref SheltersTable
+          SHELTER_STOCK_TABLE: !Ref ShelterStockTable
+          SHELTER_REQUESTS_TABLE: !Ref ShelterRequestsTable
+          SHELTER_APPLICATIONS_TABLE: !Ref ShelterApplicationsTable
+          VOLUNTEERS_TABLE: !Ref VolunteersTable
+          DELIVERIES_TABLE: !Ref DeliveriesTable
+          REALLOCATION_PLANS_TABLE: !Ref ReallocationPlansTable
+          DEVICES_TABLE: !Ref DevicesTable
+          VERIFICATION_TOKENS_TABLE: !Ref VerificationTokensTable
+          DELIVERY_RECEIPTS_TABLE: !Ref DeliveryReceiptsTable
+          VERIFICATION_DISCREPANCIES_TABLE: !Ref VerificationDiscrepanciesTable
+          VERIFICATION_TOKEN_MINUTES: !Ref VerificationTokenMinutes
+          DOCUMENTS_BUCKET: !Ref DocumentsBucket
+          USER_POOL_ID: !Ref UserPool
+          SIGNUP_ORGANIZATION_ID: !Ref SignupOrganizationId
+          # C1-only compilation trades peak speed for a much shorter cold start.
+          JAVA_TOOL_OPTIONS: -XX:+TieredCompilation -XX:TieredStopAtLevel=1
+      Policies:
+        # Exactly the calls the repositories make. No table can be scanned, no record can be deleted,
+        # and donations and audit events cannot be updated.
+        - Version: "2012-10-17"
+          Statement:
+            - Sid: ReadUsers
+              Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:BatchGetItem
+              Resource: !GetAtt UsersTable.Arn
+            # New profiles are written only when an administrator approves a shelter application or
+            # registers a volunteer. IAM cannot limit the role in them: UserRepository does, and
+            # Cognito group membership is needed as well.
+            - Sid: CreateManagersAndVolunteers
+              Effect: Allow
+              Action: dynamodb:PutItem
+              Resource: !GetAtt UsersTable.Arn
+            # Updates cannot reach the role or the organization.
+            - Sid: LinkShelterManagers
+              Effect: Allow
+              Action: dynamodb:UpdateItem
+              Resource: !GetAtt UsersTable.Arn
+              Condition:
+                ForAllValues:StringEquals:
+                  dynamodb:Attributes: [userId, shelterId]
+            - Sid: ManageCentres
+              Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:BatchGetItem
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+                - dynamodb:ConditionCheckItem
+              Resource: !GetAtt CentresTable.Arn
+            - Sid: ChangeStock
+              Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:BatchGetItem
+                - dynamodb:UpdateItem
+              Resource: !GetAtt InventoryTable.Arn
+            - Sid: AppendOnlyRecords
+              Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+              Resource:
+                - !GetAtt DonationsTable.Arn
+                - !GetAtt AuditEventsTable.Arn
+            - Sid: QueryIndexes
+              Effect: Allow
+              Action: dynamodb:Query
+              Resource:
+                - !Sub ${UsersTable.Arn}/index/*
+                - !Sub ${CentresTable.Arn}/index/*
+                - !Sub ${DonationsTable.Arn}/index/*
+                - !Sub ${AuditEventsTable.Arn}/index/*
+                - !Sub ${SheltersTable.Arn}/index/*
+                - !Sub ${ShelterRequestsTable.Arn}/index/*
+                - !Sub ${ShelterApplicationsTable.Arn}/index/*
+                - !Sub ${VolunteersTable.Arn}/index/*
+                - !Sub ${DeliveriesTable.Arn}/index/*
+                - !Sub ${ReallocationPlansTable.Arn}/index/*
+                - !Sub ${DeliveryReceiptsTable.Arn}/index/*
+                - !Sub ${VerificationDiscrepanciesTable.Arn}/index/*
+            - Sid: ManageShelters
+              Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:BatchGetItem
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+                - dynamodb:ConditionCheckItem
+              Resource: !GetAtt SheltersTable.Arn
+            - Sid: ReportShelterStock
+              Effect: Allow
+              Action:
+                - dynamodb:BatchGetItem
+                - dynamodb:PutItem
+              Resource: !GetAtt ShelterStockTable.Arn
+            - Sid: ManageShelterRequests
+              Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:BatchGetItem
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+              Resource: !GetAtt ShelterRequestsTable.Arn
+            - Sid: ReviewShelterApplications
+              Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:BatchGetItem
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+              Resource: !GetAtt ShelterApplicationsTable.Arn
+            - Sid: ManageDispatch
+              Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:BatchGetItem
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+              Resource:
+                - !GetAtt VolunteersTable.Arn
+                - !GetAtt DeliveriesTable.Arn
+                - !GetAtt ReallocationPlansTable.Arn
+                - !GetAtt VerificationDiscrepanciesTable.Arn
+            - Sid: UseVerificationCodes
+              Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+              Resource: !GetAtt VerificationTokensTable.Arn
+            # Receipts are written once. Without UpdateItem and DeleteItem they stay as they are.
+            - Sid: WriteReceipts
+              Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:BatchGetItem
+                - dynamodb:PutItem
+              Resource: !GetAtt DeliveryReceiptsTable.Arn
+            # The table holds addresses for notifications, not records, so items in it may be deleted.
+            - Sid: RegisterDevices
+              Effect: Allow
+              Action:
+                - dynamodb:PutItem
+                - dynamodb:DeleteItem
+              Resource: !GetAtt DevicesTable.Arn
+            # Addresses given to browsers have these permissions too, each for one file and 10 minutes.
+            - Sid: StoreDocuments
+              Effect: Allow
+              Action:
+                - s3:GetObject
+                - s3:PutObject
+              Resource:
+                - !Sub ${DocumentsBucket.Arn}/pending/*
+                - !Sub ${DocumentsBucket.Arn}/documents/*
+            # Without this, S3 answers "forbidden" instead of "not found" for a missing file.
+            - Sid: TellMissingDocuments
+              Effect: Allow
+              Action: s3:ListBucket
+              Resource: !GetAtt DocumentsBucket.Arn
+            - Sid: ActivateAccounts
+              Effect: Allow
+              Action:
+                - cognito-idp:AdminGetUser
+                - cognito-idp:AdminAddUserToGroup
+              Resource: !GetAtt UserPool.Arn
+      Events:
+        Health:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: GET
+            Path: /health
+            Auth:
+              Authorizer: NONE
+        GetMe:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: /me }
+        ListCentres:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: /centres }
+        CreateCentre:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: /centres }
+        GetCentre:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/centres/{id}" }
+        UpdateCentre:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: PATCH, Path: "/centres/{id}" }
+        ListInventory:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: /inventory }
+        InventorySummary:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: /inventory/summary }
+        AdjustInventory:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: /inventory/adjustments }
+        CentreInventory:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/inventory/{centreId}" }
+        RegisterDonation:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: /donations }
+        ListDonations:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: /donations }
+        GetDonation:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/donations/{id}" }
+        ListAuditEvents:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: /audit-events }
+        ListShelters:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/shelters" }
+        SheltersSummary:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/shelters/summary" }
+        GetShelter:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/shelters/{shelterId}" }
+        UpdateShelter:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: PATCH, Path: "/shelters/{shelterId}" }
+        ReportOccupancy:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: PATCH, Path: "/shelters/{shelterId}/occupancy" }
+        GetShelterStock:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/shelters/{shelterId}/stock" }
+        ReportShelterStock:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: PATCH, Path: "/shelters/{shelterId}/stock" }
+        ShelterHistory:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/shelters/{shelterId}/history" }
+        GetOwnApplication:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/application" }
+        SubmitApplication:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: "/application" }
+        UploadDocument:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: "/application/documents" }
+        ListApplications:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/shelter-applications" }
+        GetApplication:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/shelter-applications/{applicantId}" }
+        DecideApplication:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: "/shelter-applications/{applicantId}/decision" }
+        ListShelterManagers:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/shelter-managers" }
+        LinkShelterManager:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: PATCH, Path: "/shelter-managers/{userId}" }
+        ListRequests:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/requests" }
+        CreateRequests:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: "/requests" }
+        RequestsSummary:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/requests/summary" }
+        GetRequest:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/requests/{requestId}" }
+        UpdateRequest:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: PATCH, Path: "/requests/{requestId}" }
+        CancelRequest:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: "/requests/{requestId}/cancel" }
+        RequestHistory:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/requests/{requestId}/history" }
+        DemandOverview:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/demand/overview" }
+        ReportLowerNeed:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: "/requests/{requestId}/report-lower-need" }
+        DispatchSummary:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/dispatch/summary" }
+        ListDeliveries:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/deliveries" }
+        CreateDelivery:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: "/deliveries" }
+        AvailableDeliveries:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/deliveries/available" }
+        OwnDeliveries:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/deliveries/mine" }
+        GetDelivery:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/deliveries/{deliveryId}" }
+        UpdateDelivery:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: PATCH, Path: "/deliveries/{deliveryId}" }
+        DeliveryHistory:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/deliveries/{deliveryId}/history" }
+        ClaimDelivery:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: "/deliveries/{deliveryId}/claim" }
+        ConfirmPickup:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: "/deliveries/{deliveryId}/confirm-pickup" }
+        ReportArrival:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: "/deliveries/{deliveryId}/arrived" }
+        ReportDisruption:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: "/deliveries/{deliveryId}/report-disruption" }
+        CancelDelivery:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: "/deliveries/{deliveryId}/cancel" }
+        ResolveDelivery:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: "/deliveries/{deliveryId}/resolve" }
+        ConfirmReturn:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: "/deliveries/{deliveryId}/confirm-return" }
+        ListVolunteers:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/volunteers" }
+        RegisterVolunteer:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: "/volunteers" }
+        GetOwnVolunteer:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/volunteers/me" }
+        UpdateOwnVolunteer:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: PATCH, Path: "/volunteers/me" }
+        GetVolunteer:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/volunteers/{volunteerId}" }
+        UpdateVolunteer:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: PATCH, Path: "/volunteers/{volunteerId}" }
+        ListReallocationPlans:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/reallocation-plans" }
+        ProposeReallocation:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: "/reallocation-plans" }
+        GetReallocationPlan:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/reallocation-plans/{planId}" }
+        AcceptReallocation:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: "/reallocation-plans/{planId}/accept" }
+        DeclineReallocation:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: "/reallocation-plans/{planId}/decline" }
+        IssueVerificationCode:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: "/deliveries/{deliveryId}/qr-token" }
+        GetOwnReceipt:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/deliveries/{deliveryId}/receipt" }
+        ValidateVerificationCode:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: "/verification/validate" }
+        ConfirmReceipt:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: "/verification/confirm" }
+        VerificationSummary:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/verification/summary" }
+        ListReceipts:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/verification/receipts" }
+        GetReceipt:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/verification/receipts/{deliveryId}" }
+        ReportDiscrepancy:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: "/verification/discrepancies" }
+        ListDiscrepancies:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/verification/discrepancies" }
+        GetDiscrepancy:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/verification/discrepancies/{discrepancyId}" }
+        ResolveDiscrepancy:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: PATCH, Path: "/verification/discrepancies/{discrepancyId}" }
+        GetVolunteerApplication:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: "/volunteer-application" }
+        ApplyAsVolunteer:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: "/volunteer-application" }
+        RegisterDevice:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: "/devices" }
+        RemoveDevice:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: "/devices/remove" }
+        WithdrawReallocation:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: "/reallocation-plans/{planId}/withdraw" }
+
+  ApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub /warmmesh/${Stage}/api
+      RetentionInDays: !Ref LogRetentionDays
+
+  # ------------------------------------------------------ Notifications
+  # Reads audit events after they were stored, and tells the volunteers they concern. It can change
+  # nothing but its own table.
+  NotificationFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub warmmesh-${Stage}-notifications
+      CodeUri: .
+      Handler: com.warmmesh.handler.NotificationHandler::handleRequest
+      Timeout: 60
+      LoggingConfig:
+        LogGroup: !Ref NotificationLogGroup
+      Environment:
+        Variables:
+          AUDIT_EVENTS_TABLE: !Ref AuditEventsTable
+          VOLUNTEERS_TABLE: !Ref VolunteersTable
+          DELIVERIES_TABLE: !Ref DeliveriesTable
+          DEVICES_TABLE: !Ref DevicesTable
+          JAVA_TOOL_OPTIONS: -XX:+TieredCompilation -XX:TieredStopAtLevel=1
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Sid: ReadWhatHappened
+              Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:BatchGetItem
+              Resource:
+                - !GetAtt AuditEventsTable.Arn
+                - !GetAtt VolunteersTable.Arn
+                - !GetAtt DeliveriesTable.Arn
+            - Sid: FindVolunteersAndDevices
+              Effect: Allow
+              Action: dynamodb:Query
+              Resource:
+                - !Sub ${VolunteersTable.Arn}/index/*
+                - !Sub ${DevicesTable.Arn}/index/*
+            - Sid: RememberWhatWasSent
+              Effect: Allow
+              Action:
+                - dynamodb:PutItem
+                - dynamodb:DeleteItem
+              Resource: !GetAtt DevicesTable.Arn
+      Events:
+        AuditEvents:
+          Type: DynamoDB
+          Properties:
+            Stream: !GetAtt AuditEventsTable.StreamArn
+            StartingPosition: LATEST
+            BatchSize: 10
+            MaximumRetryAttempts: 4
+            MaximumRecordAgeInSeconds: 3600
+            FunctionResponseTypes: [ReportBatchItemFailures]
+            FilterCriteria:
+              Filters:
+                - Pattern: '{"eventName":["INSERT"],"dynamodb":{"NewImage":{"entityType":{"S":["DELIVERY","VOLUNTEER"]}}}}'
+
+  NotificationLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub /warmmesh/${Stage}/notifications
+      RetentionInDays: !Ref LogRetentionDays
+
+  # ------------------------------------------------------------- Tables
+  # The local server and the integration tests create their tables from these definitions.
+  # RetainExceptOnCreate keeps records when the stack is deleted, but lets a failed first deployment
+  # clean up after itself, so that it can simply be run again.
+  UsersTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub warmmesh-${Stage}-users
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProd, true, false]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      AttributeDefinitions:
+        - { AttributeName: userId, AttributeType: S }
+        - { AttributeName: organizationId, AttributeType: S }
+        - { AttributeName: createdAt, AttributeType: S }
+      KeySchema:
+        - { AttributeName: userId, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: organizationId-createdAt-index
+          KeySchema:
+            - { AttributeName: organizationId, KeyType: HASH }
+            - { AttributeName: createdAt, KeyType: RANGE }
+          Projection: { ProjectionType: KEYS_ONLY }
+
+  CentresTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub warmmesh-${Stage}-collection-centres
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProd, true, false]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      AttributeDefinitions:
+        - { AttributeName: centreId, AttributeType: S }
+        - { AttributeName: organizationId, AttributeType: S }
+        - { AttributeName: createdAt, AttributeType: S }
+      KeySchema:
+        - { AttributeName: centreId, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: organizationId-createdAt-index
+          KeySchema:
+            - { AttributeName: organizationId, KeyType: HASH }
+            - { AttributeName: createdAt, KeyType: RANGE }
+          Projection: { ProjectionType: KEYS_ONLY }
+
+  DonationsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub warmmesh-${Stage}-donations
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProd, true, false]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      AttributeDefinitions:
+        - { AttributeName: donationId, AttributeType: S }
+        - { AttributeName: organizationId, AttributeType: S }
+        - { AttributeName: centreId, AttributeType: S }
+        - { AttributeName: receivedAt, AttributeType: S }
+      KeySchema:
+        - { AttributeName: donationId, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: organizationId-receivedAt-index
+          KeySchema:
+            - { AttributeName: organizationId, KeyType: HASH }
+            - { AttributeName: receivedAt, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+        - IndexName: centreId-receivedAt-index
+          KeySchema:
+            - { AttributeName: centreId, KeyType: HASH }
+            - { AttributeName: receivedAt, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+
+  InventoryTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub warmmesh-${Stage}-inventory
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProd, true, false]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      AttributeDefinitions:
+        - { AttributeName: centreId, AttributeType: S }
+        - { AttributeName: itemType, AttributeType: S }
+      KeySchema:
+        - { AttributeName: centreId, KeyType: HASH }
+        - { AttributeName: itemType, KeyType: RANGE }
+
+  AuditEventsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub warmmesh-${Stage}-audit-events
+      # Read by NotificationFunction.
+      StreamSpecification: { StreamViewType: NEW_IMAGE }
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProd, true, false]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      AttributeDefinitions:
+        - { AttributeName: eventId, AttributeType: S }
+        - { AttributeName: organizationId, AttributeType: S }
+        - { AttributeName: entityId, AttributeType: S }
+        - { AttributeName: shelterId, AttributeType: S }
+        - { AttributeName: timestamp, AttributeType: S }
+      KeySchema:
+        - { AttributeName: eventId, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: organizationId-timestamp-index
+          KeySchema:
+            - { AttributeName: organizationId, KeyType: HASH }
+            - { AttributeName: timestamp, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+        - IndexName: entityId-timestamp-index
+          KeySchema:
+            - { AttributeName: entityId, KeyType: HASH }
+            - { AttributeName: timestamp, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+        # Holds only events that concern a shelter, since the others have no shelterId.
+        - IndexName: shelterId-timestamp-index
+          KeySchema:
+            - { AttributeName: shelterId, KeyType: HASH }
+            - { AttributeName: timestamp, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+
+  SheltersTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub warmmesh-${Stage}-shelters
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProd, true, false]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      AttributeDefinitions:
+        - { AttributeName: shelterId, AttributeType: S }
+        - { AttributeName: organizationId, AttributeType: S }
+        - { AttributeName: createdAt, AttributeType: S }
+      KeySchema:
+        - { AttributeName: shelterId, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: organizationId-createdAt-index
+          KeySchema:
+            - { AttributeName: organizationId, KeyType: HASH }
+            - { AttributeName: createdAt, KeyType: RANGE }
+          Projection: { ProjectionType: KEYS_ONLY }
+
+  ShelterStockTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub warmmesh-${Stage}-shelter-stock
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProd, true, false]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      AttributeDefinitions:
+        - { AttributeName: shelterId, AttributeType: S }
+        - { AttributeName: itemType, AttributeType: S }
+      KeySchema:
+        - { AttributeName: shelterId, KeyType: HASH }
+        - { AttributeName: itemType, KeyType: RANGE }
+
+  ShelterRequestsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub warmmesh-${Stage}-shelter-requests
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProd, true, false]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      AttributeDefinitions:
+        - { AttributeName: requestId, AttributeType: S }
+        - { AttributeName: organizationId, AttributeType: S }
+        - { AttributeName: organizationStatus, AttributeType: S }
+        - { AttributeName: shelterId, AttributeType: S }
+        - { AttributeName: createdAt, AttributeType: S }
+      KeySchema:
+        - { AttributeName: requestId, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: organizationId-createdAt-index
+          KeySchema:
+            - { AttributeName: organizationId, KeyType: HASH }
+            - { AttributeName: createdAt, KeyType: RANGE }
+          Projection: { ProjectionType: KEYS_ONLY }
+        - IndexName: organizationStatus-createdAt-index
+          KeySchema:
+            - { AttributeName: organizationStatus, KeyType: HASH }
+            - { AttributeName: createdAt, KeyType: RANGE }
+          Projection: { ProjectionType: KEYS_ONLY }
+        - IndexName: shelterId-createdAt-index
+          KeySchema:
+            - { AttributeName: shelterId, KeyType: HASH }
+            - { AttributeName: createdAt, KeyType: RANGE }
+          Projection: { ProjectionType: KEYS_ONLY }
+
+  ShelterApplicationsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub warmmesh-${Stage}-shelter-applications
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProd, true, false]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      AttributeDefinitions:
+        - { AttributeName: userId, AttributeType: S }
+        - { AttributeName: organizationId, AttributeType: S }
+        - { AttributeName: submittedAt, AttributeType: S }
+      KeySchema:
+        - { AttributeName: userId, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: organizationId-submittedAt-index
+          KeySchema:
+            - { AttributeName: organizationId, KeyType: HASH }
+            - { AttributeName: submittedAt, KeyType: RANGE }
+          Projection: { ProjectionType: KEYS_ONLY }
+
+  VolunteersTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub warmmesh-${Stage}-volunteers
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProd, true, false]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      AttributeDefinitions:
+        - { AttributeName: volunteerId, AttributeType: S }
+        - { AttributeName: organizationId, AttributeType: S }
+        - { AttributeName: createdAt, AttributeType: S }
+      KeySchema:
+        - { AttributeName: volunteerId, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: organizationId-createdAt-index
+          KeySchema:
+            - { AttributeName: organizationId, KeyType: HASH }
+            - { AttributeName: createdAt, KeyType: RANGE }
+          Projection: { ProjectionType: KEYS_ONLY }
+
+  DeliveriesTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub warmmesh-${Stage}-deliveries
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProd, true, false]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      AttributeDefinitions:
+        - { AttributeName: deliveryId, AttributeType: S }
+        - { AttributeName: organizationId, AttributeType: S }
+        - { AttributeName: organizationStatus, AttributeType: S }
+        - { AttributeName: volunteerId, AttributeType: S }
+        - { AttributeName: centreId, AttributeType: S }
+        - { AttributeName: shelterId, AttributeType: S }
+        - { AttributeName: requestId, AttributeType: S }
+        - { AttributeName: createdAt, AttributeType: S }
+      KeySchema:
+        - { AttributeName: deliveryId, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: organizationId-createdAt-index
+          KeySchema:
+            - { AttributeName: organizationId, KeyType: HASH }
+            - { AttributeName: createdAt, KeyType: RANGE }
+          Projection: { ProjectionType: KEYS_ONLY }
+        - IndexName: organizationStatus-createdAt-index
+          KeySchema:
+            - { AttributeName: organizationStatus, KeyType: HASH }
+            - { AttributeName: createdAt, KeyType: RANGE }
+          Projection: { ProjectionType: KEYS_ONLY }
+        - IndexName: volunteerId-createdAt-index
+          KeySchema:
+            - { AttributeName: volunteerId, KeyType: HASH }
+            - { AttributeName: createdAt, KeyType: RANGE }
+          Projection: { ProjectionType: KEYS_ONLY }
+        - IndexName: centreId-createdAt-index
+          KeySchema:
+            - { AttributeName: centreId, KeyType: HASH }
+            - { AttributeName: createdAt, KeyType: RANGE }
+          Projection: { ProjectionType: KEYS_ONLY }
+        - IndexName: shelterId-createdAt-index
+          KeySchema:
+            - { AttributeName: shelterId, KeyType: HASH }
+            - { AttributeName: createdAt, KeyType: RANGE }
+          Projection: { ProjectionType: KEYS_ONLY }
+        - IndexName: requestId-createdAt-index
+          KeySchema:
+            - { AttributeName: requestId, KeyType: HASH }
+            - { AttributeName: createdAt, KeyType: RANGE }
+          Projection: { ProjectionType: KEYS_ONLY }
+
+  ReallocationPlansTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub warmmesh-${Stage}-reallocation-plans
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProd, true, false]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      AttributeDefinitions:
+        - { AttributeName: planId, AttributeType: S }
+        - { AttributeName: organizationId, AttributeType: S }
+        - { AttributeName: deliveryId, AttributeType: S }
+        - { AttributeName: createdAt, AttributeType: S }
+      KeySchema:
+        - { AttributeName: planId, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: organizationId-createdAt-index
+          KeySchema:
+            - { AttributeName: organizationId, KeyType: HASH }
+            - { AttributeName: createdAt, KeyType: RANGE }
+          Projection: { ProjectionType: KEYS_ONLY }
+        - IndexName: deliveryId-createdAt-index
+          KeySchema:
+            - { AttributeName: deliveryId, KeyType: HASH }
+            - { AttributeName: createdAt, KeyType: RANGE }
+          Projection: { ProjectionType: KEYS_ONLY }
+
+  # Push tokens, and which events were sent. The app registers again when it starts, so losing this
+  # table loses no records.
+  DevicesTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      TableName: !Sub warmmesh-${Stage}-devices
+      BillingMode: PAY_PER_REQUEST
+      TimeToLiveSpecification: { AttributeName: expiresAt, Enabled: true }
+      AttributeDefinitions:
+        - { AttributeName: id, AttributeType: S }
+        - { AttributeName: userId, AttributeType: S }
+        - { AttributeName: updatedAt, AttributeType: S }
+      KeySchema:
+        - { AttributeName: id, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: userId-updatedAt-index
+          KeySchema:
+            - { AttributeName: userId, KeyType: HASH }
+            - { AttributeName: updatedAt, KeyType: RANGE }
+          Projection: { ProjectionType: KEYS_ONLY }
+
+  # The current code of each delivery, as a hash. Old ones are removed some time after they expired.
+  VerificationTokensTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      TableName: !Sub warmmesh-${Stage}-verification-tokens
+      BillingMode: PAY_PER_REQUEST
+      TimeToLiveSpecification: { AttributeName: retentionExpiry, Enabled: true }
+      AttributeDefinitions:
+        - { AttributeName: deliveryId, AttributeType: S }
+      KeySchema:
+        - { AttributeName: deliveryId, KeyType: HASH }
+
+  DeliveryReceiptsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub warmmesh-${Stage}-delivery-receipts
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProd, true, false]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      AttributeDefinitions:
+        - { AttributeName: deliveryId, AttributeType: S }
+        - { AttributeName: organizationId, AttributeType: S }
+        - { AttributeName: shelterId, AttributeType: S }
+        - { AttributeName: volunteerId, AttributeType: S }
+        - { AttributeName: centreId, AttributeType: S }
+        - { AttributeName: verifiedAt, AttributeType: S }
+      KeySchema:
+        - { AttributeName: deliveryId, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: organizationId-verifiedAt-index
+          KeySchema:
+            - { AttributeName: organizationId, KeyType: HASH }
+            - { AttributeName: verifiedAt, KeyType: RANGE }
+          Projection: { ProjectionType: KEYS_ONLY }
+        - IndexName: shelterId-verifiedAt-index
+          KeySchema:
+            - { AttributeName: shelterId, KeyType: HASH }
+            - { AttributeName: verifiedAt, KeyType: RANGE }
+          Projection: { ProjectionType: KEYS_ONLY }
+        - IndexName: volunteerId-verifiedAt-index
+          KeySchema:
+            - { AttributeName: volunteerId, KeyType: HASH }
+            - { AttributeName: verifiedAt, KeyType: RANGE }
+          Projection: { ProjectionType: KEYS_ONLY }
+        - IndexName: centreId-verifiedAt-index
+          KeySchema:
+            - { AttributeName: centreId, KeyType: HASH }
+            - { AttributeName: verifiedAt, KeyType: RANGE }
+          Projection: { ProjectionType: KEYS_ONLY }
+
+  VerificationDiscrepanciesTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub warmmesh-${Stage}-verification-discrepancies
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProd, true, false]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      AttributeDefinitions:
+        - { AttributeName: discrepancyId, AttributeType: S }
+        - { AttributeName: organizationId, AttributeType: S }
+        - { AttributeName: organizationStatus, AttributeType: S }
+        - { AttributeName: deliveryId, AttributeType: S }
+        - { AttributeName: createdAt, AttributeType: S }
+      KeySchema:
+        - { AttributeName: discrepancyId, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: organizationId-createdAt-index
+          KeySchema:
+            - { AttributeName: organizationId, KeyType: HASH }
+            - { AttributeName: createdAt, KeyType: RANGE }
+          Projection: { ProjectionType: KEYS_ONLY }
+        - IndexName: organizationStatus-createdAt-index
+          KeySchema:
+            - { AttributeName: organizationStatus, KeyType: HASH }
+            - { AttributeName: createdAt, KeyType: RANGE }
+          Projection: { ProjectionType: KEYS_ONLY }
+        - IndexName: deliveryId-createdAt-index
+          KeySchema:
+            - { AttributeName: deliveryId, KeyType: HASH }
+            - { AttributeName: createdAt, KeyType: RANGE }
+          Projection: { ProjectionType: KEYS_ONLY }
+
+  # --------------------------------------------------------- Documents
+  # Photographs and identity documents of applicants. Nothing in it is public.
+  DocumentsBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins: [!Ref WebOrigin]
+            AllowedMethods: [GET, PUT]
+            AllowedHeaders: [content-type]
+            MaxAge: 3600
+      LifecycleConfiguration:
+        Rules:
+          - Id: RemoveFilesThatWereNeverSubmitted
+            Status: Enabled
+            Prefix: pending/
+            ExpirationInDays: 2
+
+  DocumentsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref DocumentsBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: RequireEncryptedConnections
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource:
+              - !GetAtt DocumentsBucket.Arn
+              - !Sub ${DocumentsBucket.Arn}/*
+            Condition:
+              Bool: { aws:SecureTransport: false }
+
+  # ----------------------------------------------------- Authentication
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      UserPoolName: !Sub warmmesh-${Stage}
+      DeletionProtection: !If [IsProd, ACTIVE, INACTIVE]
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      # Signing up gives no access: that takes a group and a Users record, which only an
+      # administrator's approval adds. The address is confirmed with a code.
+      AdminCreateUserConfig: { AllowAdminCreateUserOnly: !If [SignupClosed, true, false] }
+      UserAttributeUpdateSettings: { AttributesRequireVerificationBeforeUpdate: [email] }
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - { Name: verified_email, Priority: 1 }
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 12
+          RequireLowercase: true
+          RequireUppercase: true
+          RequireNumbers: true
+          RequireSymbols: false
+          TemporaryPasswordValidityDays: 3
+
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: !Sub warmmesh-${Stage}-web
+      UserPoolId: !Ref UserPool
+      GenerateSecret: false
+      ExplicitAuthFlows: [ALLOW_USER_SRP_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      AccessTokenValidity: 60
+      IdTokenValidity: 60
+      RefreshTokenValidity: 7
+      TokenValidityUnits: { AccessToken: minutes, IdToken: minutes, RefreshToken: days }
+      ReadAttributes: [email, name]
+      # Signing up has to set the email. A later change counts only once it is confirmed.
+      WriteAttributes: [email, name]
+
+  # For the volunteer app. An app cannot keep a secret, so it has none. People stay signed in for
+  # longer than in the portal, because the token is kept in the phone's secure storage.
+  MobileUserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: !Sub warmmesh-${Stage}-mobile
+      UserPoolId: !Ref UserPool
+      GenerateSecret: false
+      ExplicitAuthFlows: [ALLOW_USER_SRP_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      AccessTokenValidity: 60
+      IdTokenValidity: 60
+      RefreshTokenValidity: 30
+      TokenValidityUnits: { AccessToken: minutes, IdToken: minutes, RefreshToken: days }
+      ReadAttributes: [email, name]
+      WriteAttributes: [email, name]
+
+  AdminGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      UserPoolId: !Ref UserPool
+      GroupName: ADMIN
+      Description: Manages inventory and collection centres for an organization
+      Precedence: 1
+
+  ShelterGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      UserPoolId: !Ref UserPool
+      GroupName: SHELTER
+      Description: Manages the one shelter named in the user's profile
+      Precedence: 2
+
+  # Used by the volunteer app.
+  VolunteerGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      UserPoolId: !Ref UserPool
+      GroupName: VOLUNTEER
+      Description: Claims and carries deliveries once an administrator has approved them
+      Precedence: 3
+
+Outputs:
+  ApiUrl:
+    Description: Set as VITE_API_URL
+    Value: !Sub https://${Api}.execute-api.${AWS::Region}.amazonaws.com
+  Region:
+    Description: Region the stack runs in
+    Value: !Ref AWS::Region
+  UserPoolId:
+    Description: Set as VITE_COGNITO_USER_POOL_ID
+    Value: !Ref UserPool
+  UserPoolClientId:
+    Description: Set as VITE_COGNITO_CLIENT_ID
+    Value: !Ref UserPoolClient
+  MobileUserPoolClientId:
+    Description: Set as EXPO_PUBLIC_COGNITO_CLIENT_ID
+    Value: !Ref MobileUserPoolClient
+  UsersTableName:
+    Description: Used by the scripts that create accounts
+    Value: !Ref UsersTable
+  SheltersTableName:
+    Description: Used by scripts/create-shelter-manager to look up the shelter
+    Value: !Ref SheltersTable

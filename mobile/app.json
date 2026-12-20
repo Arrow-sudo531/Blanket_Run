@@ -1,0 +1,46 @@
+{
+  "expo": {
+    "name": "WarmMesh Volunteer",
+    "slug": "warmmesh-volunteer",
+    "version": "0.1.0",
+    "scheme": "warmmesh",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "icon": "./src/assets/icon.png",
+    "platforms": ["android"],
+    "android": {
+      "package": "com.warmmesh.volunteer",
+      "versionCode": 1,
+      "allowBackup": false,
+      "softwareKeyboardLayoutMode": "resize",
+      "adaptiveIcon": {
+        "foregroundImage": "./src/assets/adaptive-icon.png",
+        "monochromeImage": "./src/assets/notification-icon.png",
+        "backgroundColor": "#0f172a"
+      },
+      "permissions": ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "POST_NOTIFICATIONS"],
+      "blockedPermissions": [
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.FOREGROUND_SERVICE_LOCATION",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      "expo-font",
+      ["expo-secure-store", { "configureAndroidBackup": false }],
+      [
+        "expo-splash-screen",
+        { "image": "./src/assets/splash-icon.png", "imageWidth": 160, "backgroundColor": "#0f172a" }
+      ],
+      ["expo-location", { "isAndroidBackgroundLocationEnabled": false }],
+      [
+        "expo-notifications",
+        { "icon": "./src/assets/notification-icon.png", "color": "#b45309", "defaultChannel": "deliveries" }
+      ]
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+# Dependencies and build output
+node_modules/
+dist/
+target/
+.aws-sam/
+
+# Local configuration and data
+.env
+.env.*
+!.env.example
+samconfig.toml
+.local-db/
+dynamodb-local-metadata.json
+
+# Tools and operating systems
+.idea/
+.vscode/
+*.log
+.DS_Store

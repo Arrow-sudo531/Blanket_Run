@@ -1,0 +1,36 @@
+import type { ShelterApplication } from '@/types/api'
+
+export const application = (over: Partial<ShelterApplication> = {}): ShelterApplication => ({
+  applicantId: 'u1',
+  applicantName: 'New Manager',
+  applicantEmail: 'new@warmmesh.test',
+  shelter: {
+    name: 'River Hall',
+    shelterType: 'NGO',
+    address: '1 Test Street',
+    city: 'Test City',
+    state: 'Test State',
+    postalCode: '110001',
+    latitude: 28.6,
+    longitude: 77.2,
+    managerName: 'New Manager',
+    managerEmail: 'new@warmmesh.test',
+    contactNumber: '+00 0000000',
+    deliveryHours: { open: '09:00', close: '17:00' },
+    capacity: 100,
+    currentOccupancy: 50,
+    stock: [],
+  },
+  documents: [
+    { documentId: 'DOC-1', kind: 'SHELTER_PHOTO', contentType: 'image/jpeg', url: 'http://files.test/1' },
+    { documentId: 'DOC-2', kind: 'ID_PROOF', contentType: 'application/pdf', url: 'http://files.test/2' },
+  ],
+  status: 'PENDING',
+  reason: null,
+  submittedAt: '2026-01-01T00:00:00.000Z',
+  decidedAt: null,
+  decidedByName: null,
+  shelterId: null,
+  version: 1,
+  ...over,
+})
