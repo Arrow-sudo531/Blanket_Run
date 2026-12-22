@@ -1,9 +1,9 @@
 {
   "organizationId": "org-demo-local",
   "users": [
-    { "userId": "local-admin", "name": "Demo Administrator", "email": "admin@warmmesh.test", "password": "local-dev-only", "role": "ADMIN" },
-    { "userId": "local-volunteer", "name": "Demo Volunteer", "email": "volunteer@warmmesh.test", "password": "local-dev-only", "role": "VOLUNTEER" },
-    { "userId": "local-volunteer-2", "name": "Demo Volunteer Two", "email": "volunteer2@warmmesh.test", "password": "local-dev-only", "role": "VOLUNTEER" }
+    { "userId": "local-admin", "name": "Demo Administrator", "email": "admin@warmmesh.test", "role": "ADMIN" },
+    { "userId": "local-volunteer", "name": "Demo Volunteer", "email": "volunteer@warmmesh.test", "role": "VOLUNTEER" },
+    { "userId": "local-volunteer-2", "name": "Demo Volunteer Two", "email": "volunteer2@warmmesh.test", "role": "VOLUNTEER" }
   ],
   "volunteers": [
     { "email": "volunteer@warmmesh.test", "contactNumber": "+91 00000 00031", "vehicleType": "CAR", "carryingCapacity": 80, "serviceArea": "Demo City North" },

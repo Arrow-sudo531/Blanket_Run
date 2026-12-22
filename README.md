@@ -88,7 +88,7 @@ Run each block from the repository root in a separate PowerShell terminal. Copy 
    npm run dev
    ```
 
-3. Open http://localhost:5173, choose Sign in, and use an account from one of the seed files. Each file is an
+3. Open http://localhost:5173, choose Sign in, and use a local account. The API generates a separate password for each seed account on first start. Find the email and password in `backend/.local-db/seed-passwords.local.json` (or your custom data directory). Keep this file private. Restart the updated API before using the local volunteer script. Each seed file is an
    organization of its own, so one administrator never sees the other's shelters. Sign-in leads to the portal of the account's role.
 
    | File | What it shows |

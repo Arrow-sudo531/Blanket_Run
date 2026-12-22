@@ -1,9 +1,9 @@
 {
   "organizationId": "org-demo-scenario",
   "users": [
-    { "userId": "scenario-admin", "name": "Scenario Administrator", "email": "scenario.admin@warmmesh.test", "password": "local-dev-only", "role": "ADMIN" },
-    { "userId": "scenario-volunteer-a", "name": "Volunteer A (Demo)", "email": "volunteer.a@warmmesh.test", "password": "local-dev-only", "role": "VOLUNTEER" },
-    { "userId": "scenario-volunteer-b", "name": "Volunteer B (Demo)", "email": "volunteer.b@warmmesh.test", "password": "local-dev-only", "role": "VOLUNTEER" }
+    { "userId": "scenario-admin", "name": "Scenario Administrator", "email": "scenario.admin@warmmesh.test", "role": "ADMIN" },
+    { "userId": "scenario-volunteer-a", "name": "Volunteer A (Demo)", "email": "volunteer.a@warmmesh.test", "role": "VOLUNTEER" },
+    { "userId": "scenario-volunteer-b", "name": "Volunteer B (Demo)", "email": "volunteer.b@warmmesh.test", "role": "VOLUNTEER" }
   ],
   "volunteers": [
     { "email": "volunteer.a@warmmesh.test", "contactNumber": "+91 00000 00041", "vehicleType": "CAR", "carryingCapacity": 80, "serviceArea": "Demo City North" },

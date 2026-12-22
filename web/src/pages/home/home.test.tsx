@@ -11,7 +11,7 @@ function signedInAs(role: Role | null) {
   if (role) sessionStorage.setItem('warmmesh.localDevToken', 'token')
   vi.spyOn(apiClient, 'get').mockImplementation((path: string) => {
     requested.push(path)
-    if (path === '/me' && role) return Promise.resolve({ data: { userId: 'u', name: 'Test User', email: 't@t.test', role, organizationId: 'o', shelterId: null } })
+    if (path === '/me' && role) return Promise.resolve({ data: { userId: 'u', name: 'Test User', email: 't@t.test', role, organizationId: 'org-warmmesh-demo', shelterId: null } })
     return Promise.reject(new ApiError(403, 'FORBIDDEN', 'You do not have permission to do this.'))
   })
 }
@@ -81,7 +81,7 @@ describe('Homepage', () => {
 
   describe('with a demonstration', () => {
     beforeEach(() => {
-      vi.stubEnv('VITE_DEMO_ORGANIZATION_ID', 'o')
+      vi.stubEnv('VITE_DEMO_ORGANIZATION_ID', 'org-warmmesh-demo')
       vi.stubEnv('VITE_DEMO_ADMIN_EMAIL', 'demo.admin@example.com')
       vi.stubEnv('VITE_DEMO_ADMIN_PASSWORD', 'Demo-Admin-1Wm')
       vi.stubEnv('VITE_DEMO_SHELTER_EMAIL', 'demo.shelter@example.com')

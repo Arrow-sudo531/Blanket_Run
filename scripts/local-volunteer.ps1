@@ -6,6 +6,9 @@
   DEVELOPMENT ONLY. Signs in with a test account and calls the same endpoints as the app in mobile/. It only ever
   talks to this computer.
 
+.PARAMETER DataDirectory
+  Local API data folder if you used --data. Defaults to backend/.local-db.
+
 .PARAMETER Action
   available  Orders this volunteer could claim
   mine       Their deliveries, with any new plan that waits for them
@@ -27,7 +30,8 @@ param(
     [Parameter(Position = 1)] [string] $DeliveryId,
     [string] $Reason,
     [string] $Email = 'volunteer@warmmesh.test',
-    [string] $Password = 'local-dev-only',
+    [string] $Password,
+    [string] $DataDirectory = (Join-Path $PSScriptRoot '../backend/.local-db'),
     [int] $Port = 3001
 )
 $ErrorActionPreference = 'Stop'
@@ -61,6 +65,15 @@ function Show-Deliveries($Deliveries, [string] $Empty) {
     } | Format-Table -AutoSize | Out-String -Width 220 | Write-Host
 }
 
+if (-not $Password) {
+    $file = Join-Path $DataDirectory 'seed-passwords.local.json'
+    if (Test-Path -LiteralPath $file) {
+        $Password = (Get-Content -LiteralPath $file -Raw | ConvertFrom-Json).$Email
+    }
+    if (-not $Password) {
+        throw 'No local seed password found. Start the updated local API and check -DataDirectory and -Email.'
+    }
+}
 $script:token = (Invoke-Api POST '/local-auth/login' @{ email = $Email; password = $Password }).accessToken
 
 if ($Action -eq 'available') {

@@ -55,8 +55,7 @@ Set `ANDROID_HOME` to the SDK's folder. Expo Go is not enough, because push noti
 
    Afterwards, `npm start` is enough unless packages or `app.json` change.
 
-Sign in as `volunteer@warmmesh.test`, or `volunteer.a@warmmesh.test` and `volunteer.b@warmmesh.test` for the scenario. The password is in
-[the seed files](../backend/src/test/resources/local). Or create an account in the app and approve it in the portal, under
+Use a volunteer from the [local seed data](../backend/src/test/resources/local). Find its generated password in the local API data directory under `seed-passwords.local.json`. Keep this file private. Or create an account in the app and approve it in the portal, under
 Dispatch Management, Volunteers.
 
 An emulator should work the same way, `adb reverse` included.

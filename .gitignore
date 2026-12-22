@@ -20,3 +20,4 @@ dynamodb-local-metadata.json
 
 # Passwords of the public demonstration accounts (scripts/demo-data.ps1)
 demo-accounts.local.json
+seed-passwords.local.json

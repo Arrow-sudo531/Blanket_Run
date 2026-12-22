@@ -69,7 +69,7 @@ function SignInForm({ onNewPassword, onUnconfirmed }: SignInFormProps) {
       <h1 className="text-2xl font-bold tracking-tight">Sign in</h1>
       {import.meta.env.DEV && env.authMode === 'local' && (
         <p className="mt-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-amber-950">
-          Local development sign-in. The test accounts are in <code className="text-xs break-all">backend/src/test/resources/local</code>.
+          Local development sign-in. Use your private local account or choose a public demo on the homepage if available.
         </p>
       )}
       {demo && <p className="mt-3 text-muted-foreground">The demo account is filled in. Choose Sign in to continue.</p>}

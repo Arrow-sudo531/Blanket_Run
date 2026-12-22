@@ -55,7 +55,7 @@ public record SeedData(String organizationId, List<SeedUser> users, List<SeedCen
         volunteers = volunteers == null ? List.of() : volunteers;
     }
 
-    public record SeedUser(String userId, String name, String email, String password, Role role) {
+    public record SeedUser(String userId, String name, String email, Role role) {
     }
 
     public record SeedCentre(String key, String name, String address, double latitude, double longitude,

@@ -16,6 +16,7 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -38,6 +39,7 @@ public final class LocalAuth implements AccountDirectory {
 
     private final Map<String, String> userIdByToken = new ConcurrentHashMap<>();
     private final List<SeedData> seeds;
+    private final Map<String, String> seedPasswords;
     private final Path file;
     private final List<Registered> registered;
 
@@ -45,12 +47,38 @@ public final class LocalAuth implements AccountDirectory {
         this.seeds = seeds;
         this.file = file;
         try {
+            this.seedPasswords = loadSeedPasswords(file.resolveSibling("seed-passwords.local.json"));
             this.registered = Files.exists(file)
                     ? new ArrayList<>(JSON.readValue(file.toFile(), new TypeReference<List<Registered>>() { }))
                     : new ArrayList<>();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    // Each local data directory has its own credentials. Never print them or serve this file over HTTP.
+    private Map<String, String> loadSeedPasswords(Path path) throws IOException {
+        if (seeds.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, String> passwords = Files.exists(path)
+                ? JSON.readValue(path.toFile(), new TypeReference<LinkedHashMap<String, String>>() { })
+                : new LinkedHashMap<>();
+        boolean changed = false;
+        for (var user : seedUsers()) {
+            if (!passwords.containsKey(user.email())) {
+                passwords.put(user.email(), DemoData.password());
+                changed = true;
+            }
+        }
+        if (changed) {
+            if (Files.notExists(path) && path.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+                Files.createFile(path, java.nio.file.attribute.PosixFilePermissions.asFileAttribute(
+                        java.nio.file.attribute.PosixFilePermissions.fromString("rw-------")));
+            }
+            JSON.writerWithDefaultPrettyPrinter().writeValue(path.toFile(), passwords);
+        }
+        return Map.copyOf(passwords);
     }
 
     /** The new user ID. */
@@ -76,7 +104,7 @@ public final class LocalAuth implements AccountDirectory {
     /** A token, or null when the credentials do not match an account. */
     synchronized String signIn(String email, String password) {
         String userId = seedUsers().stream()
-                .filter(u -> u.email().equalsIgnoreCase(email) && u.password().equals(password))
+                .filter(u -> u.email().equalsIgnoreCase(email) && seedPasswords.get(u.email()).equals(password))
                 .map(SeedData.SeedUser::userId).findFirst()
                 .or(() -> registered.stream().filter(r -> r.email().equalsIgnoreCase(email)
                                 && MessageDigest.isEqual(r.hash().getBytes(), hash(password, r.salt()).getBytes()))
