@@ -1,36 +1,76 @@
 # WarmMesh
 
-Winter relief logistics: collection centres, shelters, administrators and delivery volunteers on one
-shared backend.
+**Winter relief logistics for collection centres, shelters and delivery volunteers**
 
-Four modules and the volunteers' app work so far. The other three modules are placeholder pages; see [the roadmap](docs/development-roadmap.md).
+WarmMesh tracks donated supplies from intake to a signed-off delivery receipt. Coordinators can see which centres have stock, which shelters need supplies and who has collected each order. Shelter managers confirm what actually arrived.
 
-- **Donation Inventory.** Administrators register donations, manage collection centres, see stock by centre
-  and item, correct stock with a reason, and review an audit history that cannot be edited.
-- **Shelter Requests.** Administrators approve shelters, follow their occupancy and supplies, and compare
-  demand with stock. Shelters sign up with photos and an identity document, and get access only once an
-  administrator approves them. Shelter managers have a portal of their own, where they report occupancy and on-site
-  supplies and create, change and cancel requests. A request never reserves or moves donated stock.
-- **Dispatch Management.** Administrators publish delivery orders, manage volunteers, confirm pickups, and handle
-  cancellations, problems and new destinations. An order is an offer: stock is reserved only when a volunteer claims it.
-- **QR Verification.** The volunteer shows a one-time code, and the receiving shelter scans it, counts the supplies and confirms. Only then
-  is a delivery completed, with its stock, the request, the shelter's supplies and a receipt. A different count goes to an administrator.
-- **Volunteer app.** Volunteers apply, claim deliveries, report problems, answer new destinations, report arrival and show the delivery code from
-  an Android app. [What was tested on a phone](mobile/README.md#what-was-tested).
+[Quick start](#run-it-locally) · [Try a delivery](#try-a-delivery) · [Architecture](#architecture) · [Development](#development) · [Deployment](#deployment) · [Roadmap](docs/development-roadmap.md)
 
-| Folder | Contents |
+## What each person can do
+
+| Role | Where | Main tasks |
+| --- | --- | --- |
+| Administrator | Web portal | Register donations, manage centres, approve applicants, compare demand with stock, publish orders and resolve discrepancies |
+| Shelter manager | Web portal | Report occupancy and supplies, request items, scan delivery codes and review receipts for their shelter |
+| Volunteer | Android app | Set availability, claim orders, report problems, review destination changes and present a delivery code |
+
+The current implementation covers donation inventory, shelter requests, dispatch, QR verification and the Android volunteer app. **Impact Analytics** and the shelter portal's **Incoming Deliveries** page are planned. See the [roadmap](docs/development-roadmap.md) for remaining work and the [mobile test notes](mobile/README.md#what-was-tested) for device coverage.
+
+## How a delivery works
+
+Suppose a centre has **100 blankets** and a shelter requests **60**. An administrator publishes an order for **40**. The centre still has 100 available until a volunteer claims the order.
+
+| Event | Available | Reserved | In transit | Delivered | Uncommitted demand |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Order published | 100 | 0 | 0 | 0 | 60 |
+| Volunteer claims | 60 | 40 | 0 | 0 | 20 |
+| Administrator confirms pickup | 60 | 0 | 40 | 0 | 20 |
+| Volunteer reports arrival | 60 | 0 | 40 | 0 | 20 |
+| Shelter confirms receipt | 60 | 0 | 0 | 40 | 20 |
+
+Only the receiving shelter can complete the delivery. Scanning the code previews the order. Confirming the count updates the centre's inventory, the request and the shelter's on-site supplies, and creates a receipt in one transaction.
+
+If the manager counts **38** blankets, they report the discrepancy. The delivery pauses for review. An administrator can request a recount or accept the lower quantity. Accepting 38 records the missing two as a stock adjustment and reopens that part of the request. The shelter still verifies the revised delivery with a fresh code.
+
+For a change of destination, an administrator can propose splitting a load across shelters. The volunteer must accept the plan before the new deliveries take effect.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Web["Web portals"] --> API["API Gateway"]
+    App["Android app"] --> API
+    Auth["Cognito"] -->|Token verification| API
+    API --> Backend["Java 21 Lambda"]
+    Backend --> DB[("DynamoDB")]
+    Backend -->|Temporary file access| Files["Private S3 bucket"]
+    DB -->|Audit event stream| Notify["Notification Lambda"]
+    Notify --> Push["Expo and FCM"]
+    Push --> App
+```
+
+| Directory | Purpose |
 | --- | --- |
-| `web/` | React, TypeScript and Vite website: the admin portal and the shelter portal |
-| `backend/` | Java 21 Lambda, AWS SAM template, local development server |
-| `contracts/` | OpenAPI contract, the source of the web app's types |
-| `mobile/` | The volunteers' Android app: React Native and Expo. [Run and build it](mobile/README.md) |
-| `docs/` | [Architecture](docs/architecture.md), [database](docs/database-design.md), [API](docs/api-documentation.md), [roadmap](docs/development-roadmap.md) |
-| `scripts/` | Run all checks; deploy; create accounts; act as a test volunteer locally |
+| [web](web/) | React, TypeScript and Vite. Role-based routes, TanStack Query, Leaflet maps and browser QR scanning |
+| [mobile](mobile/) | React Native, Expo Router and TypeScript. Volunteer workflows, notifications and offline access to active delivery details |
+| [backend](backend/) | Java 21, Maven and AWS SAM. API handlers, business rules, DynamoDB repositories and a local test server |
+| [contracts](contracts/openapi.yaml) | OpenAPI contract shared by the backend and both TypeScript clients |
+| [scripts](scripts/) | PowerShell tools for checks, account provisioning, local delivery simulation and deployment |
+| [docs](docs/) | [System design](docs/architecture.md), [data model](docs/database-design.md), [API guide](docs/api-documentation.md) and [roadmap](docs/development-roadmap.md) |
+
+### Data consistency
+
+- The backend checks the signed-in user's role against their stored profile and scopes access to their organization. A shelter manager is linked to one shelter.
+- A claim checks the order, volunteer, stock and demand together. Concurrent claims cannot reserve the same order twice.
+- Version checks protect edits from overwriting newer changes. Operations that accept an idempotency key reuse that key on retry to avoid duplicate submissions.
+- Audit events record stock movements and decisions. The [database guide](docs/database-design.md) describes the accounting rules for cancellations, returns and reallocation.
 
 ## Run it locally
 
 You need JDK 21 with `JAVA_HOME` pointing to it, Maven 3.9 or later, and Node.js 22.12 or 24. You do not
-need Docker or an AWS account: the local API starts DynamoDB Local itself.
+need Docker or an AWS account. The local API starts DynamoDB Local itself.
+
+Run each block from the repository root in a separate PowerShell terminal. Copy the example configuration only on first setup to preserve existing settings.
 
 1. Start the API on port 3001, with fictional demonstration records:
 
@@ -43,7 +83,7 @@ need Docker or an AWS account: the local API starts DynamoDB Local itself.
 
    ```powershell
    cd web
-   npm install
+   npm ci
    Copy-Item .env.example .env.development.local
    npm run dev
    ```
@@ -58,7 +98,7 @@ need Docker or an AWS account: the local API starts DynamoDB Local itself.
 
 **Open a shelter account.** The seed files contain none. On the sign-in page, choose Create a shelter account, then
 enter the shelter's details and add a photo and an identity document. Use made-up ones. The account has no access
-until `admin@warmmesh.test` approves it under Shelter Requests, Applications, with the buttons in the list. After a rejection, the applicant sees
+until the default local administrator approves it under Shelter Requests, Applications, with the buttons in the list. After a rejection, the applicant sees
 the reason and can correct the application. The local server does not confirm email addresses; Cognito does.
 
 The portal has no other way to add a shelter. An administrator can move a manager's account to another shelter on
@@ -69,35 +109,9 @@ available, 180 requested, a gap of 20. Under Supply requests, change shelter A's
 blankets to 40. The overview now shows 150 requested and a surplus of 10, the centres' stock has not
 changed, and the history shows both values.
 
-**Try a delivery.** Use any administrator whose organization has stock and an approved shelter with a request.
+### Local data and optional Docker setup
 
-1. Under Dispatch Management, choose New delivery order, and publish 40 blankets. The centre's stock does not change yet.
-2. Nobody can claim it in the portal, because only volunteers may. They do it in [the app](mobile/README.md). Without a phone, this script calls the same API with a
-   test account (`volunteer@warmmesh.test` for `seed.json`, `volunteer.a@warmmesh.test` for the scenario):
-
-   ```powershell
-   ./scripts/local-volunteer.ps1 available
-   ./scripts/local-volunteer.ps1 claim DEL-...
-   ```
-
-   Available falls by 40 and reserved rises by 40.
-3. Confirm the pickup in the portal with the counted quantity. The 40 move from reserved to in transit.
-4. Report the arrival with `./scripts/local-volunteer.ps1 arrive DEL-...`. The delivery now waits for the shelter.
-5. Sign in as the shelter's manager, preferably in a private window, and open QR Verification. Scan the code in the app, or print one with the
-   script and paste it under "No camera?":
-
-   ```powershell
-   ./scripts/local-volunteer.ps1 code DEL-...
-   ```
-
-6. Count 40, tick the statement and confirm. The 40 move from in transit to delivered, the request is fulfilled by 40, the shelter has
-   40 more on site, and both portals and the app show the receipt. Entering 35 is refused: choose Report quantity discrepancy, and decide
-   it as the administrator under QR Verification, Discrepancies.
-
-`Get-Help ./scripts/local-volunteer.ps1` lists the other steps, such as reporting a problem, or accepting or declining a new destination. The
-script only talks to this computer.
-
-Data is kept in `backend/.local-db`, including accounts that signed up and their documents. Delete that folder to start again. Leave out `--seed` to start with no
+Data is kept in `backend/.local-db`, including accounts that signed up and their documents. Leave out `--seed` with a fresh data directory to start with no
 records. Seeding again never overwrites what is already there. A database from an earlier phase gains the new tables and
 indexes when the API starts; its records are not touched. Signing in again is necessary after the API restarts. To try things
 without touching your records, use another folder, which `mvn clean` deletes: `"-Dexec.args=--seed --data=target/scratch-db"`.
@@ -111,78 +125,96 @@ $env:DYNAMODB_ENDPOINT = "http://localhost:8000"
 
 Then start the API from the same terminal.
 
-## Check it
+## Try a delivery
+
+Use the default local organization for this walkthrough. Create a shelter account with fictional documents, approve it from the administrator portal, then sign in as the manager in a separate browser profile. Create a request for at least 40 blankets and choose a centre with enough stock.
+
+1. **Administrator** — Open Dispatch Management, choose **New delivery order** and publish 40 blankets against the request.
+2. **Volunteer** — Claim the order in the [Android app](mobile/README.md). To simulate the volunteer without a phone, run the following from the repository root in PowerShell.
+
+   ```powershell
+   ./scripts/local-volunteer.ps1 available
+   $deliveryId = Read-Host "Enter the delivery ID shown above"
+   ./scripts/local-volunteer.ps1 claim $deliveryId
+   ```
+
+3. **Administrator** — Confirm pickup with the counted quantity. Check that reserved stock falls by 40 and in-transit stock rises by 40.
+4. **Volunteer** — Report arrival and show the QR code in the app. For the simulated volunteer, use the same terminal.
+
+   ```powershell
+   ./scripts/local-volunteer.ps1 arrive $deliveryId
+   ./scripts/local-volunteer.ps1 code $deliveryId
+   ```
+
+5. **Shelter manager** — Open **QR Verification**, scan the code or use **No camera?** to paste the locally generated code. Count the blankets, tick the confirmation and submit.
+6. **Check the result** — Find the receipt, verify that the shelter's on-site count rose by 40 and review the request history. To test a mismatch on another delivery, choose **Report quantity discrepancy** before confirming.
+
+Run `Get-Help ./scripts/local-volunteer.ps1` for cancellation, disruption and reallocation actions. Keep delivery codes out of screenshots, logs and issues.
+
+## Development
+
+Install dependencies in both client directories before running the full suite. If you already installed the web dependencies during setup, skip the first three commands.
 
 ```powershell
+Push-Location web
+npm ci
+Pop-Location
+Push-Location mobile
+npm ci
+Pop-Location
 ./scripts/check.ps1
 ```
 
-This runs the backend tests (against an in-memory DynamoDB Local, with tables created from
-`template.yaml`), then the lint, tests and type checks of the website and the app, and the website's production build.
+| Scope | Commands from that directory |
+| --- | --- |
+| Backend | `mvn verify` runs Java tests with DynamoDB Local |
+| Web | `npm run lint`, `npm test`, `npm run build` check lint, tests, types and the production build |
+| Mobile | `npm run typecheck`, `npm run lint`, `npm test` check types, lint and tests |
 
-After changing `contracts/openapi.yaml`, run `npm run gen:types` in `web` and in `mobile`. A backend test fails if the
-contract, the SAM template and the router do not list the same endpoints.
+### Changing the API
 
-## Deploy it
+1. Update the [OpenAPI contract](contracts/openapi.yaml), [Java routes](backend/src/main/java/com/warmmesh/handler/Routes.java) and [SAM template](backend/template.yaml) together.
+2. Run `npm run gen:types` separately in `web` and `mobile`. Commit both generated files with the contract change.
+3. Add tests for the affected roles and state changes. Run the full checks. [ContractTest](backend/src/test/java/com/warmmesh/unit/ContractTest.java) compares the router, deployment template and contract.
 
-> Nothing has been deployed yet. `sam build` works and the packaged API has been run against DynamoDB Local,
-> but API Gateway, Cognito sign-in and sign-up, push notifications, document storage in S3, the IAM policy and Amplify have not been exercised on AWS. Deploying
-> creates billable AWS resources.
+### Troubleshooting
 
-**Check that it is ready.** This runs every check and builds the Lambda package. It never contacts your AWS
-account. It needs the SAM CLI (`winget install Amazon.SAM-CLI`).
+| Symptom | What to check |
+| --- | --- |
+| Sign-in stops working after an API restart | Sign in again. The local server starts a new session store. |
+| A shelter or order is missing | Check that the accounts belong to the same seeded organization and that the applicant has been approved. Check volunteer availability and vehicle capacity. |
+| A form reports an outdated version | Reload the latest record and review changes before submitting again. |
+| Camera access is unavailable | Use localhost or HTTPS, grant camera permission, or enter the full code manually. |
+| A phone cannot reach the local API | Reconnect USB and repeat the port forwarding steps in the [Android guide](mobile/README.md#run-it-on-a-phone-against-the-local-api). |
+
+## Privacy and safe demonstrations
+
+- Use fictional names, contact details, addresses, photos and documents for development and demonstrations. Keep real applicant records out of fixtures and bug reports.
+- Keep local configuration, database files, backups, credentials and signing material out of Git. Treat all `VITE_` and `EXPO_PUBLIC_` values as visible to users.
+- Leave the optional homepage demo disabled for real deployments. Enabling it displays the configured sign-in details to visitors. Use only isolated, disposable demonstration accounts. The demo reset script replaces the demonstration organization's data.
+- Before accepting identity documents, define who may review them and when they must be deleted. Submitted files, including those from rejected applications, are retained. The current upload checks cover file type and size only.
+
+## Deployment
+
+> AWS resources can incur charges. The [roadmap](docs/development-roadmap.md#before-relying-on-it) lists cloud and device checks still needed before operational use.
+
+With the AWS SAM CLI installed, prepare the backend package locally from the repository root.
 
 ```powershell
 ./scripts/deploy-backend.ps1 -PrepareOnly
 ```
 
-**Backend.** This also needs the AWS CLI (`winget install Amazon.AWSCLI`) and credentials for the target
-account. The script shows which account it will use, then the planned changes, and asks before making them.
+### Backend and accounts
 
-```powershell
-./scripts/deploy-backend.ps1 -Region ap-south-1
-```
+1. Configure the AWS CLI for the intended account. Run [deploy-backend.ps1](scripts/deploy-backend.ps1) with `-Region` and the desired `-Stage`. Review the account and proposed changes before confirming.
+2. Use [create-admin.ps1](scripts/create-admin.ps1) to provision the first administrator. Supply the stack name, administrator details and organization ID privately.
+3. To open registration, redeploy with `-SignupOrganizationId` set to the organization responsible for reviewing applications. Verify email delivery before inviting applicants.
+4. Review shelter and volunteer applications in the administrator portal. For additional accounts, see [create-shelter-manager.ps1](scripts/create-shelter-manager.ps1) and [create-volunteer.ps1](scripts/create-volunteer.ps1). Volunteers still need registration and approval.
+5. Configure the Android app with its own Cognito client. Follow the [APK build guide](mobile/README.md#build-an-apk-to-hand-out) and [notification setup](mobile/README.md#push-notifications).
 
-`-Stage` is `dev` unless you say otherwise. The outputs printed at the end are used below.
+### Web hosting
 
-**First administrator.** Nobody can assign themselves a role, so create the account with:
-
-```powershell
-./scripts/create-admin.ps1 -StackName warmmesh-dev -Email you@example.org -Name "Your Name" -OrganizationId org-your-organization
-```
-
-**Let shelters sign up.** Sign-up is closed until you name the organization whose administrators review the
-applications. Run this once; later deployments remember it.
-
-```powershell
-./scripts/deploy-backend.ps1 -Region ap-south-1 -SignupOrganizationId org-your-organization
-```
-
-Cognito's built-in email sends only a small number of confirmation codes a day. Connect Amazon SES to the user pool
-before opening sign-up to many people. You will be storing identity documents: decide who may read the bucket and
-how long to keep them.
-
-**A further manager for a shelter.** Create the account with the shelter's ID, which is on its page:
-
-```powershell
-./scripts/create-shelter-manager.ps1 -StackName warmmesh-dev -Email manager@example.org -Name "Their Name" -ShelterId SHL-0123456789ABCDEF
-```
-
-The organization comes from the shelter. Administrators can later move the account to another shelter in the portal,
-under Portal access on the shelters' pages.
-
-**Volunteers.** Where sign-up is open, volunteers apply in the app, and an administrator approves them under Dispatch Management,
-Volunteers. Or create the account with the script below, and register it on the same page. Either way, only an administrator's approval lets
-them claim deliveries. The app needs the outputs `ApiUrl`, `UserPoolId` and `MobileUserPoolClientId`; see [how to build it](mobile/README.md#build-an-apk-to-hand-out).
-
-```powershell
-./scripts/create-volunteer.ps1 -StackName warmmesh-dev -Email volunteer@example.org -Name "Their Name"
-```
-
-**Delivery codes** work for 10 minutes. To change that, set the template's `VerificationTokenMinutes` parameter, from 1 to 60. The shelter's scanner
-needs a camera, and browsers offer one only to pages with an `https` address or on `localhost`. Amplify's addresses are `https`.
-
-**Website.** Connect the repository to AWS Amplify Hosting, which reads [`amplify.yml`](amplify.yml).
+Connect the repository to AWS Amplify Hosting, which reads [`amplify.yml`](amplify.yml).
 
 1. Add these environment variables in the Amplify console:
 
@@ -198,28 +230,10 @@ needs a camera, and browsers offer one only to pages with an `https` address or 
 2. Add a rewrite so that page addresses work on reload: source
    `</^[^.]+$|\.(?!(css|gif|ico|jpg|js|png|txt|svg|woff|woff2|ttf|map|json|webp)$)([^.]+$)/>`, target
    `/index.html`, type `200 (Rewrite)`.
-3. Run `deploy-backend.ps1` again with `-WebOrigin https://your-amplify-address` (no trailing slash). Until
+3. Run `deploy-backend.ps1` again with `-WebOrigin https://your-site.example.org` (no trailing slash). Until
    then the browser blocks the site's API calls. Later deployments remember it.
 
 `VITE_` variables are public. Never put AWS keys in them; the API uses its IAM role.
 
 **Removing a deployment.** Tables, the documents bucket and the user pool are kept when the stack is deleted, so that records are not
-lost by accident. Delete them yourself if you really want them gone; the
-same stage cannot be deployed again while the old tables exist.
-
-## Public demonstration
-
-The homepage can offer judges and visitors ready-made accounts of a demonstration organization,
-`org-warmmesh-demo`, which holds fictional centres, shelters, volunteers and deliveries at every stage.
-
-```powershell
-./scripts/demo-data.ps1 -StackName warmmesh-dev -Region ap-south-1
-```
-
-The script deletes every record of `org-warmmesh-demo`, and nothing else, then fills it again through the API's own code
-and replaces the demonstration's sign-in accounts. Run it again to reset the demonstration. The three published
-passwords are kept in `demo-accounts.local.json`, which git ignores; the homepage shows them once the `VITE_DEMO_`
-variables in [`web/.env.example`](web/.env.example) are set in Amplify. Without those variables there is no demo section.
-
-Sign-ups go to the stack's `SignupOrganizationId`, not to the demonstration, so real shelters that sign up are never
-deleted by a reset.
+lost by accident. Retained resources may incur charges. Review retention requirements before removing data or reusing the stage name.
